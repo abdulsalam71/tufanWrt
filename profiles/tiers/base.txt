@@ -5,7 +5,7 @@ luci-light
 ucode-mod-socket
 iwinfo
 watchcat
-mini-snmpd
+mini_snmpd
 
 # Removed packages to save flash space (IPv4-only WISP optimization)
 -ppp
