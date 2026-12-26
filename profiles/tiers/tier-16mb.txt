@@ -1,4 +1,5 @@
 # TuwfanWrt 16MB+ Flash Tier (Full WISP & MikroTik Features)
+# Use px5g-mbedtls instead of luci-ssl so HTTPS works with luci-light without pulling luci-proto-ppp.
 lldpd
-luci-ssl
+px5g-mbedtls
 iperf3

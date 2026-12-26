@@ -19,7 +19,7 @@
       "id": "comfast-cf-ew71-v2",
       "name": "COMFAST CF-EW71 v2",
       "enabled": true,
-      "release": "23.05.5",
+      "release": "24.10.4",
       "target": "ath79",
       "subtarget": "generic",
       "profile": "comfast_cf-ew71-v2",
@@ -27,7 +27,7 @@
       "flash_mb": 16,
       "max_size_bytes": 15728640,
       "extra_packages": [],
-      "notes": "Officially supported OpenWrt 23.05 reference outdoor AP (QCA9531, 16MB Flash, 128MB RAM)."
+      "notes": "Officially supported OpenWrt 24.10 reference outdoor AP (QCA9531, 16MB Flash, 128MB RAM)."
     },
     {
       "id": "comfast-cf-e110n-v2",

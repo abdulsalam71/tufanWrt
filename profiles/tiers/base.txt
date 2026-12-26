@@ -1,9 +1,9 @@
 # TuwfanWrt Base Package List (Shared across 8MB and 16MB+ tiers)
-# Included packages
+# Note: Do NOT add 'iw' here — wireless targets already include 'iw' or 'iw-full'
+# and forcing 'iw' causes file clashes on targets that ship 'iw-full' (e.g. mediatek/filogic).
 luci-light
 ucode-mod-socket
 iwinfo
-iw
 watchcat
 mini-snmpd
 
