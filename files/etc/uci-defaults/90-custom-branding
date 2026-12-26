@@ -1,0 +1,39 @@
+#!/bin/sh
+# 90-custom-branding: Apply TuwfanWrt identity, timezone, and SSH banner on first boot
+
+. /lib/functions.sh
+
+SYS_NAME="$(uci -q get tuwfan.main.system_name || echo 'TuwfanWrt')"
+SYS_VER="$(uci -q get tuwfan.main.version || echo '1.0.0')"
+
+# System hostname and timezone
+uci set system.@system[0].hostname="$SYS_NAME"
+uci set system.@system[0].zonename='Asia/Riyadh'
+uci set system.@system[0].timezone='AST-3'
+uci commit system
+
+# Write TuwfanWrt release file for UI & diagnostics
+cat <<EOF > /etc/tuwfan-release
+TUWFAN_NAME="$SYS_NAME"
+TUWFAN_VERSION="$SYS_VER"
+EOF
+
+# Custom lightweight SSH login banner
+cat <<EOF > /etc/banner
+  _____                __              __        __    _
+ |_   _|   ___      __/ _| __ _ _ __   \ \      / / __| |_
+   | || | | \ \ /\ / / |_ / _\` | '_ \   \ \ /\ / / '__| __|
+   | || |_| |\ V  V /|  _| (_| | | | |   \ V  V /| |  | |_
+   |_| \__,_| \_/\_/ |_|  \__,_|_| |_|    \_/\_/ |_|   \__|
+ -----------------------------------------------------------
+  $SYS_NAME v$SYS_VER | Custom OpenWrt WISP & MikroTik Edition
+ -----------------------------------------------------------
+EOF
+
+# Set LuCI defaults (UTF-8 / English base while custom UI defaults to Arabic RTL)
+if uci -q get luci.main >/dev/null 2>&1; then
+	uci set luci.main.mediaurlbase='/luci-static/bootstrap'
+	uci commit luci
+fi
+
+exit 0

@@ -1,0 +1,90 @@
+#!/usr/bin/ucode
+// TuwfanWrt Lightweight MikroTik MNDP Beacon (UDP 5678)
+// Makes OpenWrt devices appear natively in WinBox -> IP -> Neighbors even on 8MB flash.
+
+import * as fs from 'fs';
+import * as socket from 'socket';
+
+let iface = ARGV[0] || 'br-lan';
+let interval_sec = int(ARGV[1] || 30);
+if (interval_sec < 5) interval_sec = 5;
+
+function read_trim(path, fallback) {
+	let data = fs.readfile(path);
+	if (!data) return fallback;
+	return trim(data);
+}
+
+function u16be(n) {
+	return chr((n >> 8) & 0xff, n & 0xff);
+}
+
+function u32le(n) {
+	return chr(n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff, (n >> 24) & 0xff);
+}
+
+function tlv(type, payload) {
+	return u16be(type) + u16be(length(payload)) + payload;
+}
+
+function mac_bytes(dev) {
+	let raw = read_trim('/sys/class/net/' + dev + '/address', '');
+	if (!raw) raw = read_trim('/sys/class/net/eth0/address', '00:00:00:00:00:00');
+	let parts = split(raw, ':');
+	if (length(parts) != 6) return chr(0, 0, 0, 0, 0, 0);
+	let out = '';
+	for (let i = 0; i < 6; i++) {
+		out += chr(hex(parts[i]) & 0xff);
+	}
+	return out;
+}
+
+function read_version() {
+	let rel = read_trim('/etc/tuwfan-release', '');
+	let m = match(rel, /TUWFAN_VERSION="([^"]+)"/);
+	return m ? ('TuwfanWrt ' + m[1]) : 'TuwfanWrt 1.0.0';
+}
+
+function read_openwrt_ver() {
+	let rel = read_trim('/etc/openwrt_release', '');
+	let m = match(rel, /DISTRIB_RELEASE='([^']+)'/);
+	return m ? ('OpenWrt-' + m[1]) : 'OpenWrt-23.05.5';
+}
+
+function build_packet(seq) {
+	let identity = read_trim('/proc/sys/kernel/hostname', 'TuwfanWrt');
+	let board = read_trim('/tmp/sysinfo/model', 'TuwfanWrt Node');
+	let uptime_raw = read_trim('/proc/uptime', '0 0');
+	let uptime = int(split(uptime_raw, ' ')[0]);
+
+	// MNDP Header: type=0x00, ttl=0x00, seq=uint16be
+	let pkt = chr(0x00, 0x00) + u16be(seq & 0xffff);
+	pkt += tlv(0x0001, mac_bytes(iface));      // MAC Address
+	pkt += tlv(0x0005, identity);              // Identity
+	pkt += tlv(0x0007, read_version());        // Version
+	pkt += tlv(0x0008, 'TuwfanWrt');           // Platform
+	pkt += tlv(0x000a, u32le(uptime));         // Uptime (LE)
+	pkt += tlv(0x000b, read_openwrt_ver());    // Software-ID
+	pkt += tlv(0x000c, board);                 // Board
+	pkt += tlv(0x000e, chr(0x01));             // Unpack: none
+	pkt += tlv(0x0010, iface);                 // Interface name
+	return pkt;
+}
+
+let sock = socket.create(socket.AF_INET, socket.SOCK_DGRAM, 0);
+if (!sock) {
+	warn('mndp-beacon: failed to create UDP socket\n');
+	exit(1);
+}
+
+sock.setopt(socket.SOL_SOCKET, socket.SO_BROADCAST, true);
+sock.setopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, true);
+sock.bind({ address: '0.0.0.0', port: 5678 });
+
+let seq = 1;
+while (true) {
+	let pkt = build_packet(seq);
+	sock.sendto(pkt, { address: '255.255.255.255', port: 5678 });
+	seq = (seq + 1) & 0xffff;
+	sleep(interval_sec * 1000);
+}

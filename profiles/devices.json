@@ -1,0 +1,89 @@
+{
+  "default_release": "23.05.5",
+  "devices": [
+    {
+      "id": "zk-3020-cmcc-a10-ubootmod",
+      "name": "ZK-3020 / CMCC A10 (OpenWrt U-Boot layout)",
+      "enabled": true,
+      "release": "24.10.4",
+      "target": "mediatek",
+      "subtarget": "filogic",
+      "profile": "cmcc_a10-ubootmod",
+      "tier": "16mb",
+      "flash_mb": 128,
+      "max_size_bytes": 52428800,
+      "extra_packages": [],
+      "notes": "Verified from client live system screen (CMCC A10 OpenWrt U-Boot layout, MT7981B AX3000, 128MB SPI-NAND). Flash *-squashfs-sysupgrade.itb via LuCI with Keep Settings UNCHECKED."
+    },
+    {
+      "id": "comfast-cf-ew71-v2",
+      "name": "COMFAST CF-EW71 v2",
+      "enabled": true,
+      "release": "23.05.5",
+      "target": "ath79",
+      "subtarget": "generic",
+      "profile": "comfast_cf-ew71-v2",
+      "tier": "16mb",
+      "flash_mb": 16,
+      "max_size_bytes": 15728640,
+      "extra_packages": [],
+      "notes": "Officially supported OpenWrt 23.05 reference outdoor AP (QCA9531, 16MB Flash, 128MB RAM)."
+    },
+    {
+      "id": "comfast-cf-e110n-v2",
+      "name": "COMFAST CF-E110N v2",
+      "enabled": false,
+      "release": "23.05.5",
+      "target": "ath79",
+      "subtarget": "generic",
+      "profile": "comfast_cf-e110n-v2",
+      "tier": "8mb",
+      "flash_mb": 8,
+      "max_size_bytes": 7864320,
+      "extra_packages": [],
+      "notes": "Reference 8MB CPE example (QCA9531, 8MB Flash). Set enabled=true once confirmed with client."
+    },
+    {
+      "id": "kt-412-placeholder",
+      "name": "KT-412 (Pending Hardware Inspection)",
+      "enabled": false,
+      "release": "23.05.5",
+      "target": "REPLACE_TARGET",
+      "subtarget": "REPLACE_SUBTARGET",
+      "profile": "REPLACE_PROFILE",
+      "tier": "8mb",
+      "flash_mb": 8,
+      "max_size_bytes": 7864320,
+      "extra_packages": [],
+      "notes": "DO NOT ENABLE until client runs scripts/inspect-device.sh over SSH to confirm exact SoC, Board Name, and Flash Size."
+    },
+    {
+      "id": "kt-708-placeholder",
+      "name": "KT-708 (Pending Hardware Inspection)",
+      "enabled": false,
+      "release": "23.05.5",
+      "target": "REPLACE_TARGET",
+      "subtarget": "REPLACE_SUBTARGET",
+      "profile": "REPLACE_PROFILE",
+      "tier": "16mb",
+      "flash_mb": 16,
+      "max_size_bytes": 15728640,
+      "extra_packages": [],
+      "notes": "DO NOT ENABLE until client runs scripts/inspect-device.sh over SSH to confirm exact SoC, Board Name, and Flash Size."
+    },
+    {
+      "id": "molink-cpe-placeholder",
+      "name": "Molink CPE (Pending Hardware Inspection)",
+      "enabled": false,
+      "release": "23.05.5",
+      "target": "REPLACE_TARGET",
+      "subtarget": "REPLACE_SUBTARGET",
+      "profile": "REPLACE_PROFILE",
+      "tier": "8mb",
+      "flash_mb": 8,
+      "max_size_bytes": 7864320,
+      "extra_packages": [],
+      "notes": "DO NOT ENABLE until client runs scripts/inspect-device.sh over SSH to confirm exact SoC, Board Name, and Flash Size."
+    }
+  ]
+}

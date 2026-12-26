@@ -1,0 +1,12 @@
+# Build & cache outputs
+.cache/
+dist/
+release-assets/
+*.tar.xz
+*.tar.zst
+*.tmp
+
+# OS / IDE clutter
+.DS_Store
+Thumbs.db
+.vscode/

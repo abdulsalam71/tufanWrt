@@ -1,0 +1,12 @@
+#!/bin/sh
+# 99-custom-landing: Make TuwfanWrt Dashboard the default LuCI landing page
+
+# Clear LuCI caches so menu order (admin/tuwfan order=1) takes effect immediately
+rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache/*
+
+# Ensure admin/status has higher order number than admin/tuwfan (order=1)
+if [ -f /usr/share/luci/menu.d/luci-mod-status.json ]; then
+	sed -i 's/"order":[[:space:]]*1,/"order": 10,/g' /usr/share/luci/menu.d/luci-mod-status.json
+fi
+
+exit 0

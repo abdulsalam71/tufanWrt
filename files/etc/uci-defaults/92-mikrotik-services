@@ -1,0 +1,65 @@
+#!/bin/sh
+# 92-mikrotik-services: Pre-configure MNDP, LLDP/CDP, Watchcat, SNMP, and SSH
+
+SYS_NAME="$(uci -q get tuwfan.main.system_name || echo 'TuwfanWrt')"
+WD_TARGET="$(uci -q get tuwfan.mikrotik.watchdog_target || echo '192.168.88.254')"
+WD_PERIOD="$(uci -q get tuwfan.mikrotik.watchdog_period || echo '5m')"
+WD_PING="$(uci -q get tuwfan.mikrotik.watchdog_ping_period || echo '30s')"
+SNMP_COMM="$(uci -q get tuwfan.mikrotik.snmp_community || echo 'tuwfan_ro')"
+SSH_PORT="$(uci -q get tuwfan.mikrotik.ssh_port || echo '22')"
+
+# 1. Enable lightweight MNDP Beacon for WinBox IP -> Neighbors
+if [ -x /etc/init.d/mndp-beacon ]; then
+	/etc/init.d/mndp-beacon enable
+fi
+
+# 2. Configure LLDP / CDP (if lldpd is included in 16MB+ profile)
+if [ -f /etc/config/lldpd ]; then
+	uci set lldpd.config.enable_lldp='1'
+	uci set lldpd.config.enable_cdp='1'
+	uci set lldpd.config.cdp_version='cdpv2'
+	uci set lldpd.config.lldp_description="$SYS_NAME WISP Node"
+	uci set lldpd.config.interface='lan'
+	uci commit lldpd
+	[ -x /etc/init.d/lldpd ] && /etc/init.d/lldpd enable
+fi
+
+# 3. Configure Watchcat (Ping Watchdog against MikroTik gateway)
+if [ -f /etc/config/watchcat ] || [ -x /etc/init.d/watchcat ]; then
+	[ -f /etc/config/watchcat ] || touch /etc/config/watchcat
+	while uci -q delete watchcat.@watchcat[0]; do :; done
+	uci set watchcat.mikrotik=watchcat
+	uci set watchcat.mikrotik.mode='ping_reboot'
+	uci set watchcat.mikrotik.period="$WD_PERIOD"
+	uci set watchcat.mikrotik.pinghosts="$WD_TARGET"
+	uci set watchcat.mikrotik.pingperiod="$WD_PING"
+	uci set watchcat.mikrotik.forcedelay='60'
+	uci commit watchcat
+	[ -x /etc/init.d/watchcat ] && /etc/init.d/watchcat enable
+fi
+
+# 4. Configure mini_snmpd for centralized monitoring
+if [ -f /etc/config/mini_snmpd ] || [ -x /etc/init.d/mini_snmpd ]; then
+	[ -f /etc/config/mini_snmpd ] || touch /etc/config/mini_snmpd
+	uci -q set mini_snmpd.@mini_snmpd[0]=mini_snmpd
+	uci set mini_snmpd.@mini_snmpd[0].enabled='1'
+	uci set mini_snmpd.@mini_snmpd[0].ipv6='0'
+	uci set mini_snmpd.@mini_snmpd[0].community="$SNMP_COMM"
+	uci set mini_snmpd.@mini_snmpd[0].location="$SYS_NAME"
+	uci set mini_snmpd.@mini_snmpd[0].contact='netops@tuwfan.local'
+	uci -q delete mini_snmpd.@mini_snmpd[0].interfaces
+	uci add_list mini_snmpd.@mini_snmpd[0].interfaces='br-lan'
+	uci commit mini_snmpd
+	[ -x /etc/init.d/mini_snmpd ] && /etc/init.d/mini_snmpd enable
+fi
+
+# 5. Harden Dropbear SSH
+if [ -f /etc/config/dropbear ]; then
+	uci set dropbear.@dropbear[0].Port="$SSH_PORT"
+	uci set dropbear.@dropbear[0].Interface='lan'
+	uci set dropbear.@dropbear[0].PasswordAuth='on'
+	uci set dropbear.@dropbear[0].RootPasswordAuth='on'
+	uci commit dropbear
+fi
+
+exit 0

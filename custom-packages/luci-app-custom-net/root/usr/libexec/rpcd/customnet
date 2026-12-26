@@ -1,0 +1,859 @@
+#!/bin/sh
+# TuwfanWrt rpcd backend (/usr/libexec/rpcd/customnet)
+# POSIX /bin/sh (BusyBox ash) + libubox jshn.sh
+
+[ -f /lib/functions.sh ] && . /lib/functions.sh
+[ -f /usr/share/libubox/jshn.sh ] && . /usr/share/libubox/jshn.sh
+
+# ---- Validation helpers ----
+
+is_valid_host() {
+	echo "$1" | grep -Eq '^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$'
+}
+
+is_valid_ipv4() {
+	echo "$1" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$'
+}
+
+is_valid_mac() {
+	echo "$1" | grep -Eq '^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$'
+}
+
+is_valid_iface() {
+	echo "$1" | grep -Eq '^[a-zA-Z0-9._-]{1,32}$'
+}
+
+is_valid_uint() {
+	echo "$1" | grep -Eq '^[0-9]+$'
+}
+
+is_valid_duration() {
+	echo "$1" | grep -Eq '^[0-9]{1,4}[smhd]?$'
+}
+
+json_err() {
+	json_init
+	json_add_string "error" "$1"
+	json_dump
+}
+
+detect_radio_band() {
+	local radio="$1"
+	local band hwmode ch
+
+	band="$(uci -q get wireless."$radio".band)"
+	case "$band" in
+		5g|6g) echo "5G"; return ;;
+		2g) echo "2.4G"; return ;;
+	esac
+
+	hwmode="$(uci -q get wireless."$radio".hwmode)"
+	[ "$hwmode" = "11a" ] && { echo "5G"; return; }
+
+	ch="$(uci -q get wireless."$radio".channel)"
+	if is_valid_uint "$ch" && [ "$ch" -gt 14 ]; then
+		echo "5G"
+		return
+	fi
+	echo "2.4G"
+}
+
+list_wireless_netdevs() {
+	local dev
+	for dev in /sys/class/net/*; do
+		[ -d "$dev/wireless" ] || [ -d "$dev/phy80211" ] || continue
+		basename "$dev"
+	done
+}
+
+# ---- RPC: overview ----
+
+rpc_overview() {
+	local lan_ip mode ver mndp_active client_count
+	lan_ip="$(uci -q get network.lan.ipaddr || echo '192.168.88.1')"
+	mode="$(uci -q get tuwfan.main.mode || echo 'ap_wds')"
+	ver="$(uci -q get tuwfan.main.version || echo '1.0.0')"
+
+	case "$mode" in
+		sta_wds) mode="Station + WDS" ;;
+		sta_router) mode="Station Router" ;;
+		*) mode="AP Bridge + WDS" ;;
+	esac
+
+	mndp_active=0
+	if pidof ucode >/dev/null 2>&1 && grep -qs 'mndp-beacon' /proc/[0-9]*/cmdline 2>/dev/null; then
+		mndp_active=1
+	elif [ "$(uci -q get tuwfan.mikrotik.mndp_enabled)" = "1" ]; then
+		mndp_active=1
+	fi
+
+	client_count=0
+	local wdev
+	for wdev in $(list_wireless_netdevs); do
+		local cnt
+		cnt="$(iwinfo "$wdev" assoclist 2>/dev/null | grep -cE '^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}')"
+		client_count=$((client_count + cnt))
+	done
+
+	json_init
+	json_add_string "lan_ip" "$lan_ip"
+	json_add_string "mode" "$mode"
+	json_add_int "client_count" "$client_count"
+	json_add_boolean "mndp_active" "$mndp_active"
+	json_add_string "tuwfan_version" "$ver"
+
+	json_add_array "radios"
+	if [ -f /etc/config/wireless ]; then
+		local idx=0
+		while uci -q get wireless.@wifi-iface["$idx"] >/dev/null 2>&1; do
+			local rdev ssid enc band ch txp
+			rdev="$(uci -q get wireless.@wifi-iface["$idx"].device)"
+			ssid="$(uci -q get wireless.@wifi-iface["$idx"].ssid)"
+			enc="$(uci -q get wireless.@wifi-iface["$idx"].encryption || echo 'none')"
+			band="$(detect_radio_band "$rdev")"
+			ch="$(uci -q get wireless."$rdev".channel || echo 'auto')"
+			txp="$(uci -q get wireless."$rdev".txpower || echo '20')"
+
+			json_add_object ""
+			json_add_string "device" "$rdev"
+			json_add_string "band" "$band"
+			json_add_string "ssid" "$ssid"
+			json_add_string "channel" "$ch"
+			json_add_string "txpower" "$txp"
+			json_add_string "encryption" "$enc"
+			json_close_object
+			idx=$((idx + 1))
+		done
+	fi
+	json_close_array
+	json_dump
+}
+
+# ---- RPC: alignment ----
+
+rpc_alignment() {
+	local req_dev="$1"
+	local devs first_dev dev info sig noise qual txr rxr ch freq bssid
+
+	devs="$(list_wireless_netdevs)"
+	first_dev="$(echo "$devs" | head -n1)"
+
+	if [ -n "$req_dev" ] && is_valid_iface "$req_dev" && [ -d "/sys/class/net/$req_dev" ]; then
+		dev="$req_dev"
+	else
+		dev="$first_dev"
+	fi
+
+	sig="-95"
+	noise="-95"
+	qual="0"
+	txr="0"
+	rxr="0"
+	ch="0"
+	freq="0"
+	bssid="N/A"
+
+	if [ -n "$dev" ] && command -v iwinfo >/dev/null 2>&1; then
+		info="$(iwinfo "$dev" info 2>/dev/null)"
+		bssid="$(echo "$info" | awk '/Access Point:/ {print $3; exit}')"
+		ch="$(echo "$info" | awk -F'Channel: ' '/Channel:/ {split($2,a," "); print a[1]; exit}')"
+		freq="$(echo "$info" | awk -F'\\(' '/Channel:/ {gsub(/[^0-9.]/,"",$2); if ($2+0 > 0) printf "%d", ($2+0)*1000; exit}')"
+		sig="$(echo "$info" | awk '/Signal:/ {for(i=1;i<=NF;i++) if($i=="Signal:") {print $(i+1); exit}}')"
+		noise="$(echo "$info" | awk '/Noise:/ {for(i=1;i<=NF;i++) if($i=="Noise:") {print $(i+1); exit}}')"
+		qual="$(echo "$info" | awk '/Link Quality:/ {for(i=1;i<=NF;i++) if($i=="Quality:") {split($(i+1),a,"/"); if(a[2]>0) printf "%d",(a[1]*100)/a[2]; exit}}')"
+		txr="$(echo "$info" | awk '/Bit Rate:/ {for(i=1;i<=NF;i++) if($i=="Rate:") {print $(i+1); exit}}')"
+		rxr="$txr"
+
+		# If AP mode (Signal unknown on main interface), read strongest connected station
+		if [ -z "$sig" ] || [ "$sig" = "unknown" ]; then
+			local assoc
+			assoc="$(iwinfo "$dev" assoclist 2>/dev/null)"
+			sig="$(echo "$assoc" | awk '/dBm/ {print $2; exit}')"
+			txr="$(echo "$assoc" | awk '/TX:/ {print $2; exit}')"
+			rxr="$(echo "$assoc" | awk '/RX:/ {print $2; exit}')"
+		fi
+	fi
+
+	echo "$sig" | grep -Eq '^-?[0-9]+$' || sig="-95"
+	echo "$noise" | grep -Eq '^-?[0-9]+$' || noise="-95"
+	is_valid_uint "$qual" || qual="0"
+
+	json_init
+	json_add_array "devices"
+	for d in $devs; do
+		json_add_string "" "$d"
+	done
+	json_close_array
+	json_add_string "device" "${dev:-wlan0}"
+	json_add_int "signal" "$sig"
+	json_add_int "noise" "$noise"
+	json_add_int "quality" "$qual"
+	json_add_string "tx_rate" "${txr:-0}"
+	json_add_string "rx_rate" "${rxr:-0}"
+	json_add_string "channel" "${ch:-0}"
+	json_add_string "frequency" "${freq:-0}"
+	json_add_string "bssid" "${bssid:-N/A}"
+	json_dump
+}
+
+# ---- RPC: clients ----
+
+lookup_ip_by_mac() {
+	local mac_lc="$1"
+	local ip=""
+	if [ -f /tmp/dhcp.leases ]; then
+		ip="$(awk -v m="$mac_lc" 'tolower($2)==m {print $3; exit}' /tmp/dhcp.leases)"
+	fi
+	if [ -z "$ip" ] && [ -f /proc/net/arp ]; then
+		ip="$(awk -v m="$mac_lc" 'tolower($4)==m {print $1; exit}' /proc/net/arp)"
+	fi
+	echo "${ip:--}"
+}
+
+lookup_host_by_mac() {
+	local mac_lc="$1"
+	if [ -f /tmp/dhcp.leases ]; then
+		awk -v m="$mac_lc" 'tolower($2)==m && $4 != "*" {print $4; exit}' /tmp/dhcp.leases
+	fi
+}
+
+rpc_clients() {
+	json_init
+	json_add_array "clients"
+
+	local wdev
+	for wdev in $(list_wireless_netdevs); do
+		local freq band dump
+		freq="$(iwinfo "$wdev" info 2>/dev/null | awk -F'\\(' '/Channel:/ {gsub(/[^0-9.]/,"",$2); printf "%d", ($2+0)*1000; exit}')"
+		if is_valid_uint "$freq" && [ "$freq" -ge 4900 ]; then
+			band="5G"
+		else
+			band="2.4G"
+		fi
+
+		if command -v iw >/dev/null 2>&1; then
+			dump="$(iw dev "$wdev" station dump 2>/dev/null)"
+			local mac="" sig="-70" txr="0" rxr="0" rxb="0" txb="0" ctime="0"
+			local line
+			while IFS= read -r line; do
+				case "$line" in
+					Station\ *)
+						if [ -n "$mac" ]; then
+							local mac_lc ip host
+							mac_lc="$(echo "$mac" | tr 'A-F' 'a-f')"
+							ip="$(lookup_ip_by_mac "$mac_lc")"
+							host="$(lookup_host_by_mac "$mac_lc")"
+							json_add_object ""
+							json_add_string "mac" "$mac"
+							json_add_string "ip" "$ip"
+							json_add_string "hostname" "$host"
+							json_add_string "band" "$band"
+							json_add_string "device" "$wdev"
+							json_add_int "signal" "$sig"
+							json_add_string "tx_rate" "$txr"
+							json_add_string "rx_rate" "$rxr"
+							json_add_string "rx_bytes" "$rxb"
+							json_add_string "tx_bytes" "$txb"
+							json_add_int "connected_time" "$ctime"
+							json_close_object
+						fi
+						mac="$(echo "$line" | awk '{print toupper($2)}')"
+						sig="-70"; txr="0"; rxr="0"; rxb="0"; txb="0"; ctime="0"
+						;;
+					*rx\ bytes:*) rxb="$(echo "$line" | awk '{print $3}')" ;;
+					*tx\ bytes:*) txb="$(echo "$line" | awk '{print $3}')" ;;
+					*signal:*) sig="$(echo "$line" | awk '{print $2}')" ;;
+					*tx\ bitrate:*) txr="$(echo "$line" | awk '{print $3}')" ;;
+					*rx\ bitrate:*) rxr="$(echo "$line" | awk '{print $3}')" ;;
+					*connected\ time:*) ctime="$(echo "$line" | awk '{print $3}')" ;;
+				esac
+			done <<EOF
+$dump
+EOF
+			if [ -n "$mac" ]; then
+				local mac_lc ip host
+				mac_lc="$(echo "$mac" | tr 'A-F' 'a-f')"
+				ip="$(lookup_ip_by_mac "$mac_lc")"
+				host="$(lookup_host_by_mac "$mac_lc")"
+				json_add_object ""
+				json_add_string "mac" "$mac"
+				json_add_string "ip" "$ip"
+				json_add_string "hostname" "$host"
+				json_add_string "band" "$band"
+				json_add_string "device" "$wdev"
+				json_add_int "signal" "$sig"
+				json_add_string "tx_rate" "$txr"
+				json_add_string "rx_rate" "$rxr"
+				json_add_string "rx_bytes" "$rxb"
+				json_add_string "tx_bytes" "$txb"
+				json_add_int "connected_time" "$ctime"
+				json_close_object
+			fi
+		fi
+	done
+
+	json_close_array
+	json_dump
+}
+
+# ---- RPC: kick_client ----
+
+rpc_kick_client() {
+	local dev="$1" mac="$2"
+	is_valid_iface "$dev" || { json_err "Invalid interface"; return; }
+	is_valid_mac "$mac" || { json_err "Invalid MAC address"; return; }
+
+	ubus call "hostapd.$dev" del_client "{\"addr\":\"$mac\",\"reason\":5,\"deauth\":true,\"ban_time\":5000}" >/dev/null 2>&1
+	json_init
+	json_add_boolean "ok" 1
+	json_dump
+}
+
+# ---- RPC: scan ----
+
+rpc_scan() {
+	local req="$1"
+	local dev=""
+
+	if is_valid_iface "$req" && [ -d "/sys/class/net/$req" ]; then
+		dev="$req"
+	else
+		# Map UCI radio0/radio1 to first matching netdev
+		dev="$(list_wireless_netdevs | head -n1)"
+		if [ "$req" = "radio1" ]; then
+			local second
+			second="$(list_wireless_netdevs | sed -n '2p')"
+			[ -n "$second" ] && dev="$second"
+		fi
+	fi
+
+	json_init
+	json_add_array "results"
+
+	if [ -n "$dev" ] && command -v iwinfo >/dev/null 2>&1; then
+		local scan_out bssid="" ssid="" ch="" sig="-95" enc="Open"
+		scan_out="$(iwinfo "$dev" scan 2>/dev/null)"
+		local line
+		while IFS= read -r line; do
+			case "$line" in
+				Cell\ *)
+					if [ -n "$bssid" ]; then
+						json_add_object ""
+						json_add_string "ssid" "$ssid"
+						json_add_string "bssid" "$bssid"
+						json_add_string "channel" "$ch"
+						json_add_int "signal" "$sig"
+						json_add_string "encryption" "$enc"
+						json_close_object
+					fi
+					bssid="$(echo "$line" | awk '{print $5}')"
+					ssid=""; ch="-"; sig="-95"; enc="Open"
+					;;
+				*ESSID:*)
+					ssid="$(echo "$line" | sed -n 's/.*ESSID: "\(.*\)"/\1/p')"
+					;;
+				*Channel:*)
+					ch="$(echo "$line" | awk -F'Channel: ' '{split($2,a," "); print a[1]}')"
+					;;
+				*Signal:*)
+					sig="$(echo "$line" | awk '{for(i=1;i<=NF;i++) if($i=="Signal:") {print $(i+1); exit}}')"
+					echo "$sig" | grep -Eq '^-?[0-9]+$' || sig="-95"
+					;;
+				*Encryption:*)
+					enc="$(echo "$line" | sed -n 's/.*Encryption: \(.*\)/\1/p')"
+					;;
+			esac
+		done <<EOF
+$scan_out
+EOF
+		if [ -n "$bssid" ]; then
+			json_add_object ""
+			json_add_string "ssid" "$ssid"
+			json_add_string "bssid" "$bssid"
+			json_add_string "channel" "$ch"
+			json_add_int "signal" "$sig"
+			json_add_string "encryption" "$enc"
+			json_close_object
+		fi
+	fi
+
+	json_close_array
+	json_dump
+}
+
+# ---- RPC: ping & traceroute ----
+
+rpc_ping() {
+	local host="$1" count="$2"
+	is_valid_host "$host" || { json_err "Invalid host"; return; }
+	is_valid_uint "$count" || count=4
+	[ "$count" -lt 1 ] && count=1
+	[ "$count" -gt 20 ] && count=20
+
+	local out
+	out="$(ping -c "$count" -W 2 "$host" 2>&1)"
+	json_init
+	json_add_string "output" "$out"
+	json_dump
+}
+
+rpc_traceroute() {
+	local host="$1"
+	is_valid_host "$host" || { json_err "Invalid host"; return; }
+
+	local out
+	if command -v traceroute >/dev/null 2>&1; then
+		out="$(traceroute -m 15 -w 2 -n "$host" 2>&1)"
+	else
+		out="traceroute binary not installed on this flash tier."
+	fi
+	json_init
+	json_add_string "output" "$out"
+	json_dump
+}
+
+# ---- RPC: wizard_get & wizard_apply ----
+
+rpc_wizard_get() {
+	local mode band ssid24 ssid5 enc key wds vlan_en vlan_id lan_ip gw
+	mode="$(uci -q get tuwfan.main.mode || echo 'ap_wds')"
+	band="$(uci -q get tuwfan.main.band || echo 'both')"
+	vlan_en="$(uci -q get tuwfan.main.vlan_enabled || echo '0')"
+	vlan_id="$(uci -q get tuwfan.main.vlan_id || echo '100')"
+	lan_ip="$(uci -q get network.lan.ipaddr || echo '192.168.88.1')"
+	gw="$(uci -q get network.lan.gateway || uci -q get tuwfan.main.gateway || echo '192.168.88.254')"
+
+	ssid24="Tuwfan.wrt-2.4G"
+	ssid5="Tuwfan.wrt-5G"
+	enc="none"
+	key=""
+	wds="1"
+
+	if [ -f /etc/config/wireless ]; then
+		local idx=0
+		while uci -q get wireless.@wifi-iface["$idx"] >/dev/null 2>&1; do
+			local rdev rband s
+			rdev="$(uci -q get wireless.@wifi-iface["$idx"].device)"
+			rband="$(detect_radio_band "$rdev")"
+			s="$(uci -q get wireless.@wifi-iface["$idx"].ssid)"
+			[ "$rband" = "5G" ] && [ -n "$s" ] && ssid5="$s"
+			[ "$rband" = "2.4G" ] && [ -n "$s" ] && ssid24="$s"
+			enc="$(uci -q get wireless.@wifi-iface["$idx"].encryption || echo 'none')"
+			key="$(uci -q get wireless.@wifi-iface["$idx"].key || echo '')"
+			wds="$(uci -q get wireless.@wifi-iface["$idx"].wds || echo '1')"
+			idx=$((idx + 1))
+		done
+	fi
+
+	json_init
+	json_add_string "mode" "$mode"
+	json_add_string "band" "$band"
+	json_add_string "ssid24" "$ssid24"
+	json_add_string "ssid5" "$ssid5"
+	json_add_string "encryption" "$enc"
+	json_add_string "key" "$key"
+	json_add_boolean "wds" "${wds:-1}"
+	json_add_boolean "vlan_enabled" "${vlan_en:-0}"
+	json_add_int "vlan_id" "${vlan_id:-100}"
+	json_add_string "lan_ip" "$lan_ip"
+	json_add_string "gateway" "$gw"
+	json_dump
+}
+
+apply_vlan_config() {
+	local enabled="$1" vid="$2"
+
+	if [ "$enabled" != "1" ]; then
+		# Restore plain br-lan device
+		uci -q delete network.tuwfan_vlan
+		uci set network.lan.device='br-lan'
+		return
+	fi
+
+	# Auto-detect swconfig vs DSA
+	if uci show network 2>/dev/null | grep -q '=switch_vlan'; then
+		# Legacy swconfig board (e.g. older ath79/ramips switches)
+		local sw_name
+		sw_name="$(uci -q get network.@switch[0].name || echo 'switch0')"
+		uci set network.tuwfan_vlan=switch_vlan
+		uci set network.tuwfan_vlan.device="$sw_name"
+		uci set network.tuwfan_vlan.vlan="$vid"
+		uci set network.tuwfan_vlan.vid="$vid"
+		uci set network.tuwfan_vlan.ports="0t 1t"
+		uci set network.lan.device="eth0.$vid"
+	else
+		# Modern DSA bridge-vlan
+		uci set network.tuwfan_vlan=bridge-vlan
+		uci set network.tuwfan_vlan.device='br-lan'
+		uci set network.tuwfan_vlan.vlan="$vid"
+		uci -q delete network.tuwfan_vlan.ports
+		for p in $(uci -q get network.@device[0].ports); do
+			uci add_list network.tuwfan_vlan.ports="${p}:t"
+		done
+		uci set network.lan.device="br-lan.$vid"
+	fi
+}
+
+rpc_wizard_apply() {
+	local mode="$1" band="$2" ssid24="$3" ssid5="$4" enc="$5" key="$6"
+	local wds="$7" vlan_en="$8" vlan_id="$9" lan_ip="${10}" gw="${11}"
+
+	case "$mode" in
+		ap_wds|sta_wds|sta_router) ;;
+		*) json_err "Invalid mode"; return ;;
+	esac
+
+	is_valid_ipv4 "$lan_ip" || { json_err "Invalid LAN IP"; return; }
+	[ -n "$gw" ] && { is_valid_ipv4 "$gw" || { json_err "Invalid Gateway IP"; return; }; }
+
+	if [ "$vlan_en" = "1" ]; then
+		if ! is_valid_uint "$vlan_id" || [ "$vlan_id" -lt 1 ] || [ "$vlan_id" -gt 4094 ]; then
+			json_err "Invalid VLAN ID (1-4094)"
+			return
+		fi
+	fi
+
+	if [ "$enc" = "psk2" ] && [ "${#key}" -lt 8 ]; then
+		json_err "WPA2 key must be at least 8 characters"
+		return
+	fi
+
+	# Snapshot configs for rollback safety
+	mkdir -p /tmp/tuwfan-rollback
+	cp -f /etc/config/network /etc/config/wireless /etc/config/dhcp /etc/config/tuwfan /tmp/tuwfan-rollback/ 2>/dev/null
+
+	# Save TuwfanWrt wizard state
+	uci set tuwfan.main.mode="$mode"
+	uci set tuwfan.main.band="$band"
+	uci set tuwfan.main.vlan_enabled="$vlan_en"
+	uci set tuwfan.main.vlan_id="$vlan_id"
+	uci set tuwfan.main.gateway="$gw"
+	uci commit tuwfan
+
+	# Network settings
+	uci set network.lan.ipaddr="$lan_ip"
+	if [ -n "$gw" ] && [ "$mode" != "sta_router" ]; then
+		uci set network.lan.gateway="$gw"
+	else
+		uci -q delete network.lan.gateway
+	fi
+
+	apply_vlan_config "$vlan_en" "$vlan_id"
+
+	if [ "$mode" = "sta_router" ]; then
+		uci set network.wwan=interface
+		uci set network.wwan.proto='dhcp'
+		uci set dhcp.lan.ignore='0'
+	elif [ "$mode" = "sta_wds" ]; then
+		uci -q delete network.wwan
+		uci set dhcp.lan.ignore='1'
+	else
+		uci -q delete network.wwan
+		uci set dhcp.lan.ignore='0'
+	fi
+
+	uci commit network
+	uci commit dhcp
+
+	# Wireless settings across detected radios
+	if [ -f /etc/config/wireless ]; then
+		local idx=0
+		while uci -q get wireless.@wifi-iface["$idx"] >/dev/null 2>&1; do
+			local rdev rband target_ssid target_mode target_net
+			rdev="$(uci -q get wireless.@wifi-iface["$idx"].device)"
+			rband="$(detect_radio_band "$rdev")"
+
+			if [ "$band" = "2g" ] && [ "$rband" = "5G" ]; then
+				uci set wireless."$rdev".disabled='1'
+			elif [ "$band" = "5g" ] && [ "$rband" = "2.4G" ]; then
+				uci set wireless."$rdev".disabled='1'
+			else
+				uci set wireless."$rdev".disabled='0'
+			fi
+
+			if [ "$rband" = "5G" ]; then
+				target_ssid="${ssid5:-Tuwfan.wrt-5G}"
+			else
+				target_ssid="${ssid24:-Tuwfan.wrt-2.4G}"
+			fi
+
+			if [ "$mode" = "ap_wds" ]; then
+				target_mode="ap"
+				target_net="lan"
+			elif [ "$mode" = "sta_wds" ]; then
+				target_mode="sta"
+				target_net="lan"
+			else
+				target_mode="sta"
+				target_net="wwan"
+			fi
+
+			uci set wireless.@wifi-iface["$idx"].mode="$target_mode"
+			uci set wireless.@wifi-iface["$idx"].network="$target_net"
+			uci set wireless.@wifi-iface["$idx"].ssid="$target_ssid"
+			uci set wireless.@wifi-iface["$idx"].encryption="$enc"
+			if [ "$mode" = "sta_router" ]; then
+				uci set wireless.@wifi-iface["$idx"].wds='0'
+			else
+				uci set wireless.@wifi-iface["$idx"].wds="${wds:-1}"
+			fi
+			if [ "$enc" != "none" ]; then
+				uci set wireless.@wifi-iface["$idx"].key="$key"
+			else
+				uci -q delete wireless.@wifi-iface["$idx"].key
+			fi
+			idx=$((idx + 1))
+		done
+		uci commit wireless
+	fi
+
+	# Deferred reload so HTTP response returns cleanly to browser first
+	(sleep 2; /etc/init.d/network reload; /etc/init.d/dnsmasq reload; wifi reload) >/dev/null 2>&1 &
+
+	json_init
+	json_add_boolean "ok" 1
+	json_add_int "rollback_seconds" 90
+	json_dump
+}
+
+# ---- RPC: mikrotik_status & mikrotik_apply ----
+
+rpc_mikrotik_status() {
+	local id mndp lldp wd wd_t wd_p wd_i snmp snmp_c ssh_p
+	id="$(uci -q get system.@system[0].hostname || echo 'TuwfanWrt')"
+	mndp="$(uci -q get tuwfan.mikrotik.mndp_enabled || echo '1')"
+	lldp="$(uci -q get tuwfan.mikrotik.lldp_enabled || echo '1')"
+	wd="$(uci -q get tuwfan.mikrotik.watchdog_enabled || echo '1')"
+	wd_t="$(uci -q get watchcat.mikrotik.pinghosts || uci -q get tuwfan.mikrotik.watchdog_target || echo '192.168.88.254')"
+	wd_p="$(uci -q get watchcat.mikrotik.period || uci -q get tuwfan.mikrotik.watchdog_period || echo '5m')"
+	wd_i="$(uci -q get watchcat.mikrotik.pingperiod || uci -q get tuwfan.mikrotik.watchdog_ping_period || echo '30s')"
+	snmp="$(uci -q get mini_snmpd.@mini_snmpd[0].enabled || uci -q get tuwfan.mikrotik.snmp_enabled || echo '1')"
+	snmp_c="$(uci -q get mini_snmpd.@mini_snmpd[0].community || uci -q get tuwfan.mikrotik.snmp_community || echo 'tuwfan_ro')"
+	ssh_p="$(uci -q get dropbear.@dropbear[0].Port || uci -q get tuwfan.mikrotik.ssh_port || echo '22')"
+
+	json_init
+	json_add_string "identity" "$id"
+	json_add_boolean "mndp_enabled" "$mndp"
+	json_add_boolean "lldp_enabled" "$lldp"
+	json_add_boolean "watchdog_enabled" "$wd"
+	json_add_string "watchdog_target" "$wd_t"
+	json_add_string "watchdog_period" "$wd_p"
+	json_add_string "watchdog_ping_period" "$wd_i"
+	json_add_boolean "snmp_enabled" "$snmp"
+	json_add_string "snmp_community" "$snmp_c"
+	json_add_int "ssh_port" "$ssh_p"
+	json_dump
+}
+
+rpc_mikrotik_apply() {
+	local id="$1" mndp="$2" lldp="$3" wd="$4" wd_t="$5" wd_p="$6" wd_i="$7" snmp="$8" snmp_c="$9" ssh_p="${10}"
+
+	[ -n "$id" ] && is_valid_host "$id" || { json_err "Invalid System Identity"; return; }
+	is_valid_host "$wd_t" || { json_err "Invalid Watchdog Target"; return; }
+	is_valid_duration "$wd_p" || { json_err "Invalid Watchdog Period"; return; }
+	is_valid_duration "$wd_i" || { json_err "Invalid Ping Interval"; return; }
+	is_valid_uint "$ssh_p" && [ "$ssh_p" -ge 1 ] && [ "$ssh_p" -le 65535 ] || { json_err "Invalid SSH Port"; return; }
+
+	uci set system.@system[0].hostname="$id"
+	uci commit system
+
+	uci set tuwfan.main.system_name="$id"
+	uci set tuwfan.mikrotik.mndp_enabled="$mndp"
+	uci set tuwfan.mikrotik.lldp_enabled="$lldp"
+	uci set tuwfan.mikrotik.watchdog_enabled="$wd"
+	uci set tuwfan.mikrotik.watchdog_target="$wd_t"
+	uci set tuwfan.mikrotik.watchdog_period="$wd_p"
+	uci set tuwfan.mikrotik.watchdog_ping_period="$wd_i"
+	uci set tuwfan.mikrotik.snmp_enabled="$snmp"
+	uci set tuwfan.mikrotik.snmp_community="$snmp_c"
+	uci set tuwfan.mikrotik.ssh_port="$ssh_p"
+	uci commit tuwfan
+
+	# Apply MNDP
+	if [ -x /etc/init.d/mndp-beacon ]; then
+		if [ "$mndp" = "1" ]; then
+			/etc/init.d/mndp-beacon enable
+			/etc/init.d/mndp-beacon restart
+		else
+			/etc/init.d/mndp-beacon disable
+			/etc/init.d/mndp-beacon stop
+		fi
+	fi
+
+	# Apply LLDP
+	if [ -f /etc/config/lldpd ] && [ -x /etc/init.d/lldpd ]; then
+		uci set lldpd.config.enable_lldp="$lldp"
+		uci set lldpd.config.enable_cdp="$lldp"
+		uci commit lldpd
+		if [ "$lldp" = "1" ]; then
+			/etc/init.d/lldpd enable
+			/etc/init.d/lldpd restart
+		else
+			/etc/init.d/lldpd disable
+			/etc/init.d/lldpd stop
+		fi
+	fi
+
+	# Apply Watchcat
+	if [ -x /etc/init.d/watchcat ]; then
+		[ -f /etc/config/watchcat ] || touch /etc/config/watchcat
+		while uci -q delete watchcat.@watchcat[0]; do :; done
+		if [ "$wd" = "1" ]; then
+			uci set watchcat.mikrotik=watchcat
+			uci set watchcat.mikrotik.mode='ping_reboot'
+			uci set watchcat.mikrotik.pinghosts="$wd_t"
+			uci set watchcat.mikrotik.period="$wd_p"
+			uci set watchcat.mikrotik.pingperiod="$wd_i"
+			uci set watchcat.mikrotik.forcedelay='60'
+			uci commit watchcat
+			/etc/init.d/watchcat enable
+			/etc/init.d/watchcat restart
+		else
+			uci commit watchcat
+			/etc/init.d/watchcat disable
+			/etc/init.d/watchcat stop
+		fi
+	fi
+
+	# Apply mini_snmpd
+	if [ -x /etc/init.d/mini_snmpd ]; then
+		[ -f /etc/config/mini_snmpd ] || touch /etc/config/mini_snmpd
+		uci set mini_snmpd.@mini_snmpd[0].enabled="$snmp"
+		uci set mini_snmpd.@mini_snmpd[0].community="$snmp_c"
+		uci set mini_snmpd.@mini_snmpd[0].location="$id"
+		uci commit mini_snmpd
+		if [ "$snmp" = "1" ]; then
+			/etc/init.d/mini_snmpd enable
+			/etc/init.d/mini_snmpd restart
+		else
+			/etc/init.d/mini_snmpd disable
+			/etc/init.d/mini_snmpd stop
+		fi
+	fi
+
+	# Apply Dropbear SSH port
+	if [ -f /etc/config/dropbear ] && [ -x /etc/init.d/dropbear ]; then
+		uci set dropbear.@dropbear[0].Port="$ssh_p"
+		uci commit dropbear
+		/etc/init.d/dropbear reload
+	fi
+
+	json_init
+	json_add_boolean "ok" 1
+	json_dump
+}
+
+# ---- rpcd dispatcher ----
+
+case "$1" in
+	list)
+		cat <<'EOF'
+{
+	"overview": {},
+	"alignment": { "device": "String" },
+	"clients": {},
+	"kick_client": { "device": "String", "mac": "String" },
+	"scan": { "device": "String" },
+	"ping": { "host": "String", "count": 4 },
+	"traceroute": { "host": "String" },
+	"wizard_get": {},
+	"wizard_apply": {
+		"mode": "String",
+		"band": "String",
+		"ssid24": "String",
+		"ssid5": "String",
+		"encryption": "String",
+		"key": "String",
+		"wds": 1,
+		"vlan_enabled": 0,
+		"vlan_id": 100,
+		"lan_ip": "String",
+		"gateway": "String"
+	},
+	"mikrotik_status": {},
+	"mikrotik_apply": {
+		"identity": "String",
+		"mndp_enabled": 1,
+		"lldp_enabled": 1,
+		"watchdog_enabled": 1,
+		"watchdog_target": "String",
+		"watchdog_period": "String",
+		"watchdog_ping_period": "String",
+		"snmp_enabled": 1,
+		"snmp_community": "String",
+		"ssh_port": 22
+	}
+}
+EOF
+		;;
+	call)
+		read -r INPUT
+		json_load "${INPUT:-{}}"
+		case "$2" in
+			overview)
+				rpc_overview
+				;;
+			alignment)
+				json_get_var dev device
+				rpc_alignment "$dev"
+				;;
+			clients)
+				rpc_clients
+				;;
+			kick_client)
+				json_get_var dev device
+				json_get_var mac mac
+				rpc_kick_client "$dev" "$mac"
+				;;
+			scan)
+				json_get_var dev device
+				rpc_scan "$dev"
+				;;
+			ping)
+				json_get_var host host
+				json_get_var count count
+				rpc_ping "$host" "$count"
+				;;
+			traceroute)
+				json_get_var host host
+				rpc_traceroute "$host"
+				;;
+			wizard_get)
+				rpc_wizard_get
+				;;
+			wizard_apply)
+				json_get_var mode mode
+				json_get_var band band
+				json_get_var ssid24 ssid24
+				json_get_var ssid5 ssid5
+				json_get_var enc encryption
+				json_get_var key key
+				json_get_var wds wds
+				json_get_var vlan_en vlan_enabled
+				json_get_var vlan_id vlan_id
+				json_get_var lan_ip lan_ip
+				json_get_var gw gateway
+				rpc_wizard_apply "$mode" "$band" "$ssid24" "$ssid5" "$enc" "$key" "$wds" "$vlan_en" "$vlan_id" "$lan_ip" "$gw"
+				;;
+			mikrotik_status)
+				rpc_mikrotik_status
+				;;
+			mikrotik_apply)
+				json_get_var id identity
+				json_get_var mndp mndp_enabled
+				json_get_var lldp lldp_enabled
+				json_get_var wd watchdog_enabled
+				json_get_var wd_t watchdog_target
+				json_get_var wd_p watchdog_period
+				json_get_var wd_i watchdog_ping_period
+				json_get_var snmp snmp_enabled
+				json_get_var snmp_c snmp_community
+				json_get_var ssh_p ssh_port
+				rpc_mikrotik_apply "$id" "$mndp" "$lldp" "$wd" "$wd_t" "$wd_p" "$wd_i" "$snmp" "$snmp_c" "$ssh_p"
+				;;
+			*)
+				json_err "Unknown RPC method: $2"
+				;;
+		esac
+		;;
+esac

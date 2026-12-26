@@ -1,0 +1,41 @@
+{
+  "systemName": "TuwfanWrt",
+  "version": "1.0.0",
+  "taglineAr": "نظام شبكات مخصص وعالي الاستقرار لإدارة أجهزة الإرسال والاستقبال مع MikroTik",
+  "taglineEn": "Custom high-stability WISP firmware built for MikroTik integration",
+  "openwrtRelease": "23.05.5",
+  "ipv6Enabled": false,
+  "branding": {
+    "accentColor": "#06b6d4",
+    "accentSecondary": "#3b82f6",
+    "defaultTheme": "dark",
+    "defaultLang": "ar",
+    "logoPath": "/luci-static/resources/custom-net/logo.svg"
+  },
+  "network": {
+    "hostname": "TuwfanWrt",
+    "lanIp": "192.168.88.1",
+    "lanNetmask": "255.255.255.0",
+    "timezone": "AST-3",
+    "zonename": "Asia/Riyadh"
+  },
+  "wifi": {
+    "ssid24": "Tuwfan.wrt-2.4G",
+    "ssid5": "Tuwfan.wrt-5G",
+    "encryption": "none",
+    "key": "",
+    "country": "00",
+    "wdsDefault": true
+  },
+  "mikrotik": {
+    "mndpEnabled": true,
+    "lldpEnabled": true,
+    "snmpEnabled": true,
+    "snmpCommunity": "tuwfan_ro",
+    "watchdogEnabled": true,
+    "watchdogTarget": "192.168.88.254",
+    "watchdogPeriod": "5m",
+    "watchdogPingPeriod": "30s",
+    "sshPort": 22
+  }
+}

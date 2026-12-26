@@ -1,0 +1,14 @@
+# TuwfanWrt Base Package List (Shared across 8MB and 16MB+ tiers)
+# Included packages
+luci-light
+ucode-mod-socket
+iwinfo
+iw
+watchcat
+mini-snmpd
+
+# Removed packages to save flash space (IPv4-only WISP optimization)
+-ppp
+-ppp-mod-pppoe
+-odhcp6c
+-odhcpd-ipv6only

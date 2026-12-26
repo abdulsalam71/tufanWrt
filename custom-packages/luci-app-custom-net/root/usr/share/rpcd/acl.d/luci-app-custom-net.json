@@ -1,0 +1,51 @@
+{
+	"luci-app-custom-net": {
+		"description": "Grant access to TuwfanWrt Custom Network UI and rpcd backend",
+		"read": {
+			"ubus": {
+				"customnet": [
+					"overview",
+					"alignment",
+					"clients",
+					"scan",
+					"ping",
+					"traceroute",
+					"mikrotik_status",
+					"wizard_get"
+				],
+				"system": [ "board", "info" ],
+				"network.interface": [ "dump" ],
+				"iwinfo": [ "devices", "info", "assoclist", "scan" ]
+			},
+			"uci": [
+				"wireless",
+				"network",
+				"system",
+				"watchcat",
+				"mini_snmpd",
+				"lldpd",
+				"dropbear",
+				"tuwfan"
+			]
+		},
+		"write": {
+			"ubus": {
+				"customnet": [
+					"wizard_apply",
+					"kick_client",
+					"mikrotik_apply"
+				]
+			},
+			"uci": [
+				"wireless",
+				"network",
+				"system",
+				"watchcat",
+				"mini_snmpd",
+				"lldpd",
+				"dropbear",
+				"tuwfan"
+			]
+		}
+	}
+}

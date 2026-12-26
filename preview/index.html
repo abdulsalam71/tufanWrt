@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<title>TuwfanWrt — معاينة الواجهة التفاعلية</title>
+	<link rel="stylesheet" href="../custom-packages/luci-app-custom-net/htdocs/luci-static/resources/custom-net/theme.css" />
+	<style>
+		html, body {
+			margin: 0;
+			padding: 0;
+			background: #020617;
+			min-height: 100vh;
+		}
+		.preview-wrap {
+			max-width: 1220px;
+			margin: 0 auto;
+			padding: 16px;
+		}
+		.preview-ribbon {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			flex-wrap: wrap;
+			gap: 8px;
+			padding: 9px 14px;
+			margin-bottom: 12px;
+			border-radius: 10px;
+			background: rgba(6, 182, 212, 0.12);
+			border: 1px solid rgba(6, 182, 212, 0.35);
+			color: #bae6fd;
+			font-family: "Segoe UI", Tahoma, sans-serif;
+			font-size: 0.82rem;
+		}
+	</style>
+</head>
+<body>
+<div class="preview-wrap">
+	<div class="preview-ribbon" dir="rtl">
+		<span><strong>وضع المعاينة التفاعلية (بدون هاردوير):</strong> يمكنك تجربة جميع شاشات <strong>TuwfanWrt</strong> ومشاركتها مع العميل قبل البناء.</span>
+		<span>Default IP: <code>192.168.88.1</code> · OpenWrt <code>23.05.5</code></span>
+	</div>
+	<div id="mount"></div>
+</div>
+
+<script>
+(function() {
+	'use strict';
+
+	var STRINGS = {
+		ar: {
+			brandSub: 'نظام إدارة شبكات WISP المخصص المتوافق مع MikroTik',
+			navDashboard: 'لوحة التحكم',
+			navWizard: 'الإعداد السريع',
+			navAlignment: 'توجيه الأنتينا',
+			navClients: 'المتصلون',
+			navTools: 'أدوات الشبكة',
+			navMikrotik: 'MikroTik والخدمات',
+			langToggle: 'English',
+			themeDark: 'داكن',
+			themeLight: 'فاتح',
+			openWifiWarning: 'تنبيه أمني: شبكة الواي فاي الافتراضية مفتوحة حالياً للتثبيت السريع. يُنصح بتفعيل حماية WPA2 من "الإعداد السريع" بعد انتهاء التوجيه.',
+			sysStatus: 'حالة الجهاز',
+			boardModel: 'الموديل / اللوحة',
+			firmwareVer: 'إصدار النظام',
+			uptime: 'مدة التشغيل',
+			cpuLoad: 'ضغط المعالج',
+			ramUsage: 'الذاكرة (RAM)',
+			lanIp: 'عنوان الإدارة (LAN IP)',
+			operatingMode: 'وضع التشغيل',
+			mikrotikNeighbors: 'الظهور في WinBox',
+			active: 'مفعّل',
+			inactive: 'متوقف',
+			radiosTitle: 'بطاقات الواي فاي النشطة',
+			band24: 'تردد 2.4GHz',
+			band5: 'تردد 5GHz',
+			channel: 'القناة',
+			openSec: 'مفتوحة (بدون كلمة مرور)',
+			wpa2Sec: 'محمية (WPA2-PSK)',
+			connectedCount: 'المتصلون الآن',
+			openWizard: 'فتح معالج الإعداد السريع',
+			openAlignment: 'أداة توجيه الأنتينا الحية',
+			openScan: 'فحص الترددات (Site Survey)',
+			wizardTitle: 'معالج الإعداد السريع (Quick Setup Wizard)',
+			wizardSubtitle: 'اختر وضع التشغيل المناسب واضبط الـ VLAN والواي فاي بضغطة زر مع حماية التراجع التلقائي.',
+			modeApWds: 'إرسال (AP Bridge + WDS)',
+			modeApWdsDesc: 'نقطة بث رئيسية مع WDS لتمرير الماكات الحقيقية للمستخدمين مباشرة إلى سيرفر MikroTik.',
+			modeStaWds: 'استقبال شفاف (Station + WDS)',
+			modeStaWdsDesc: 'استقبال الإشارة وربطها جسر (Bridge) مع تمرير ماكات الأجهزة المتصلة بدون NAT.',
+			modeStaRouter: 'استقبال راوتر (Station Router)',
+			modeStaRouterDesc: 'استقبال الإشارة مع تفعيل NAT و DHCP محلي لعزل شبكة العميل.',
+			wifiSettings: 'إعدادات الواي فاي',
+			bandSelect: 'نطاق التردد',
+			bandBoth: 'كلا الترددين (2.4G + 5G)',
+			ssid24Label: 'اسم شبكة 2.4GHz',
+			ssid5Label: 'اسم شبكة 5GHz',
+			securityMode: 'نوع الحماية',
+			wifiPassword: 'كلمة مرور الواي فاي (8 أحرف فأكثر)',
+			wdsTransparent: 'تفعيل WDS (تمرير الماكات الحقيقية لـ MikroTik)',
+			vlanNetworkSettings: 'إعدادات VLAN وعنوان الإدارة',
+			enableVlan: 'تفعيل VLAN Tagging',
+			vlanId: 'رقم VLAN (من 1 إلى 4094)',
+			mgmtIp: 'عنوان IP للإدارة',
+			gatewayIp: 'البوابة الافتراضية (MikroTik Gateway)',
+			applySafe: 'تطبيق الإعدادات (مع تراجع تلقائي 90 ثانية)',
+			rollbackNotice: 'حماية ذكية: إذا انقطع وصولك للجهاز بعد التطبيق لمدة 90 ثانية، سيتراجع النظام تلقائياً للإعدادات السابقة لتفادي قفل الجهاز.',
+			alignmentTitle: 'أداة توجيه الأنتينا الحية (Live Signal & Alignment)',
+			signalStrength: 'قوة الإشارة',
+			noiseFloor: 'مستوى التشويش (Noise)',
+			snrLabel: 'نسبة الإشارة للتشويش (SNR)',
+			linkQuality: 'جودة الاتصال (CCQ)',
+			txRate: 'سرعة الإرسال (TX)',
+			rxRate: 'سرعة الاستقبال (RX)',
+			remoteBssid: 'نقطة الربط (BSSID)',
+			beepToggle: 'صوت التوجيه (Audio Beep)',
+			pauseLive: 'إيقاف مؤقت',
+			resumeLive: 'استئناف مباشر',
+			simSlider: 'محاكاة حركة الأنتينا (تجريبي):',
+			sigExcellent: 'ممتازة — توجيه مثالي',
+			sigGood: 'جيدة جداً — مستقرة',
+			sigFair: 'متوسطة — تحتاج تحسين',
+			sigPoor: 'ضعيفة — أعد توجيه الأنتينا',
+			clientsTitle: 'الأجهزة المتصلة (Connected Clients)',
+			searchClients: 'ابحث بالماك أو الـ IP أو الاسم...',
+			colMac: 'عنوان MAC',
+			colIp: 'عنوان IP / الاسم',
+			colBand: 'التردد',
+			colSignal: 'الإشارة',
+			colRates: 'TX / RX',
+			colTraffic: 'الاستهلاك',
+			colTime: 'المدة',
+			colAction: 'إجراء',
+			kickBtn: 'فصل',
+			noClients: 'لا توجد أجهزة متصلة حالياً.',
+			pingTab: 'فحص Ping',
+			traceTab: 'تتبع المسار Traceroute',
+			scanTab: 'فحص الترددات (Site Survey)',
+			targetHost: 'العنوان المستهدف (IP / Host)',
+			pingCount: 'عدد الحزم',
+			runPing: 'تشغيل Ping',
+			runTrace: 'تشغيل Traceroute',
+			runScan: 'بدء المسح الآن',
+			scanSsid: 'اسم الشبكة (SSID)',
+			scanBssid: 'BSSID',
+			scanChannel: 'القناة',
+			scanSignal: 'الإشارة',
+			scanEnc: 'التشفير',
+			mikrotikTitle: 'التكامل مع MikroTik وخدمات الإدارة',
+			mndpLabel: 'بث MNDP الخفيف (WinBox IP → Neighbors)',
+			mndpDesc: 'يُظهر الجهاز تلقائياً في WinBox حتى على أجهزة فلاش 8MB.',
+			lldpLabel: 'خدمة LLDP / CDP (للأجهزة 16MB+)',
+			lldpDesc: 'بروتوكول اكتشاف قياسي للشبكات والمحولات (Switches).',
+			identityLabel: 'اسم الهوية في WinBox (System Identity)',
+			watchdogSection: 'المراقب التلقائي (Ping Watchdog / Watchcat)',
+			watchdogEnable: 'تفعيل إعادة التشغيل التلقائي عند انقطاع الـ Ping',
+			watchdogTarget: 'عنوان سيرفر MikroTik المستهدف',
+			watchdogPeriod: 'المدة قبل إعادة التشغيل (مثال: 5m)',
+			watchdogPingInterval: 'فترة فحص الـ Ping (مثال: 30s)',
+			snmpSection: 'المراقبة والإدارة المركزية (SNMP & SSH)',
+			snmpEnable: 'تفعيل SNMP (mini_snmpd)',
+			snmpCommunity: 'كلمة مرور SNMP للقراءة فقط (Community)',
+			sshPort: 'منفذ SSH الآمن',
+			saveMikrotik: 'حفظ وتطبيق إعدادات MikroTik',
+			savedSuccess: 'تم حفظ وتطبيق الإعدادات بنجاح (محاكاة).'
+		},
+		en: {
+			brandSub: 'Custom WISP Firmware Built for MikroTik Integration',
+			navDashboard: 'Dashboard',
+			navWizard: 'Quick Setup',
+			navAlignment: 'Signal Alignment',
+			navClients: 'Clients',
+			navTools: 'Network Tools',
+			navMikrotik: 'MikroTik & Services',
+			langToggle: 'العربية',
+			themeDark: 'Dark',
+			themeLight: 'Light',
+			openWifiWarning: 'Security Notice: Default Wi-Fi is currently OPEN for quick field setup. Enable WPA2 security in Quick Setup once installation is complete.',
+			sysStatus: 'System Overview',
+			boardModel: 'Board / Model',
+			firmwareVer: 'Firmware Version',
+			uptime: 'Uptime',
+			cpuLoad: 'CPU Load',
+			ramUsage: 'RAM Usage',
+			lanIp: 'Management LAN IP',
+			operatingMode: 'Operating Mode',
+			mikrotikNeighbors: 'WinBox Neighbors',
+			active: 'Active',
+			inactive: 'Disabled',
+			radiosTitle: 'Active Wireless Radios',
+			band24: '2.4GHz Radio',
+			band5: '5GHz Radio',
+			channel: 'Channel',
+			openSec: 'Open (No Password)',
+			wpa2Sec: 'Protected (WPA2-PSK)',
+			connectedCount: 'Connected Clients',
+			openWizard: 'Open Quick Setup Wizard',
+			openAlignment: 'Live Antenna Alignment',
+			openScan: 'Frequency Site Survey',
+			wizardTitle: 'Quick Setup Wizard',
+			wizardSubtitle: 'Select operating mode, configure Wi-Fi & VLAN in one step with safe automatic rollback.',
+			modeApWds: 'Access Point (AP Bridge + WDS)',
+			modeApWdsDesc: 'Main AP bridge with 4-address WDS passing real client MACs directly to MikroTik.',
+			modeStaWds: 'Transparent Station (Client + WDS)',
+			modeStaWdsDesc: 'Bridge client passing downstream MAC addresses cleanly without double NAT.',
+			modeStaRouter: 'Router Station (Client + NAT)',
+			modeStaRouterDesc: 'Wireless WAN client with local NAT and isolated customer LAN DHCP.',
+			wifiSettings: 'Wireless Settings',
+			bandSelect: 'Radio Band',
+			bandBoth: 'Dual Band (2.4G + 5G)',
+			ssid24Label: '2.4GHz SSID',
+			ssid5Label: '5GHz SSID',
+			securityMode: 'Security Mode',
+			wifiPassword: 'Wi-Fi Password (min 8 chars)',
+			wdsTransparent: 'Enable WDS (Transparent MAC forwarding to MikroTik)',
+			vlanNetworkSettings: 'VLAN & Management Network',
+			enableVlan: 'Enable VLAN Tagging',
+			vlanId: 'VLAN ID (1 - 4094)',
+			mgmtIp: 'Management IP',
+			gatewayIp: 'Default Gateway (MikroTik)',
+			applySafe: 'Apply Settings (90s Safe Rollback)',
+			rollbackNotice: 'Safe Apply: If connectivity is lost for 90 seconds after applying, settings automatically revert to prevent rooftop lockouts.',
+			alignmentTitle: 'Live Antenna Signal & Alignment Tool',
+			signalStrength: 'Signal Strength',
+			noiseFloor: 'Noise Floor',
+			snrLabel: 'Signal-to-Noise (SNR)',
+			linkQuality: 'Link Quality (CCQ)',
+			txRate: 'TX Bitrate',
+			rxRate: 'RX Bitrate',
+			remoteBssid: 'Connected BSSID',
+			beepToggle: 'Audio Alignment Beep',
+			pauseLive: 'Pause Live',
+			resumeLive: 'Resume Live',
+			simSlider: 'Simulate antenna movement:',
+			sigExcellent: 'Excellent — Optimal Alignment',
+			sigGood: 'Good — Stable Link',
+			sigFair: 'Fair — Needs Fine Tuning',
+			sigPoor: 'Poor — Re-align Antenna',
+			clientsTitle: 'Connected Clients',
+			searchClients: 'Search by MAC, IP, or Hostname...',
+			colMac: 'MAC Address',
+			colIp: 'IP / Hostname',
+			colBand: 'Band',
+			colSignal: 'Signal',
+			colRates: 'TX / RX',
+			colTraffic: 'Traffic',
+			colTime: 'Connected',
+			colAction: 'Action',
+			kickBtn: 'Kick',
+			noClients: 'No clients currently connected.',
+			pingTab: 'Ping',
+			traceTab: 'Traceroute',
+			scanTab: 'Site Survey Scanner',
+			targetHost: 'Target IP / Hostname',
+			pingCount: 'Packet Count',
+			runPing: 'Run Ping',
+			runTrace: 'Run Traceroute',
+			runScan: 'Scan Frequencies',
+			scanSsid: 'SSID',
+			scanBssid: 'BSSID',
+			scanChannel: 'Channel',
+			scanSignal: 'Signal',
+			scanEnc: 'Encryption',
+			mikrotikTitle: 'MikroTik Integration & Management Services',
+			mndpLabel: 'Lightweight MNDP Beacon (WinBox IP → Neighbors)',
+			mndpDesc: 'Makes this device appear automatically in WinBox even on 8MB flash devices.',
+			lldpLabel: 'LLDP / CDP Daemon (16MB+ devices)',
+			lldpDesc: 'Standard neighbor discovery for switches and routers.',
+			identityLabel: 'WinBox System Identity',
+			watchdogSection: 'Auto Reboot Watchdog (Watchcat)',
+			watchdogEnable: 'Reboot automatically when MikroTik Ping fails',
+			watchdogTarget: 'MikroTik Target IP',
+			watchdogPeriod: 'Offline Timeout Before Reboot (e.g. 5m)',
+			watchdogPingInterval: 'Ping Check Interval (e.g. 30s)',
+			snmpSection: 'Central Monitoring & Access (SNMP & SSH)',
+			snmpEnable: 'Enable SNMP (mini_snmpd)',
+			snmpCommunity: 'SNMP Read-Only Community',
+			sshPort: 'SSH Port',
+			saveMikrotik: 'Save & Apply MikroTik Settings',
+			savedSuccess: 'Settings saved and applied successfully (preview).'
+		}
+	};
+
+	var state = {
+		lang: 'ar',
+		theme: 'dark',
+		tab: 'dashboard',
+		identity: 'TuwfanWrt',
+		mode: 'ap_wds',
+		band: 'both',
+		ssid24: 'Tuwfan.wrt-2.4G',
+		ssid5: 'Tuwfan.wrt-5G',
+		encryption: 'none',
+		key: '',
+		wds: true,
+		vlan_enabled: false,
+		vlan_id: 100,
+		lan_ip: '192.168.88.1',
+		gateway: '192.168.88.254',
+		mndp_enabled: true,
+		lldp_enabled: true,
+		watchdog_enabled: true,
+		watchdog_target: '192.168.88.254',
+		watchdog_period: '5m',
+		watchdog_ping_period: '30s',
+		snmp_enabled: true,
+		snmp_community: 'tuwfan_ro',
+		ssh_port: 22,
+		alignBaseDbm: -56,
+		alignPaused: false,
+		alignBeep: false,
+		searchQuery: '',
+		clients: [
+			{ mac: '48:8F:5A:21:9C:04', ip: '192.168.88.101', hostname: 'Sector-North-01', band: '5G', signal: -54, tx: 300, rx: 270, rxBytes: 1842200000, txBytes: 421500000, time: 18420 },
+			{ mac: 'C4:AD:34:7B:12:88', ip: '192.168.88.102', hostname: 'CPE-AlAmal-12', band: '2.4G', signal: -64, tx: 144, rx: 130, rxBytes: 752100000, txBytes: 129400000, time: 9240 },
+			{ mac: 'DC:2C:6E:50:AA:19', ip: '192.168.88.108', hostname: 'KT412-East', band: '2.4G', signal: -73, tx: 72, rx: 65, rxBytes: 312000000, txBytes: 64200000, time: 3180 },
+			{ mac: '74:4D:28:11:FE:32', ip: '192.168.88.115', hostname: 'Molink-Roof-04', band: '5G', signal: -81, tx: 54, rx: 48, rxBytes: 98400000, txBytes: 19200000, time: 960 }
+		]
+	};
+
+	var audioCtx = null;
+	var alignTimer = null;
+
+	function t(k) { return (STRINGS[state.lang] && STRINGS[state.lang][k]) || k; }
+
+	function sigMeta(dbm) {
+		var pct = Math.max(0, Math.min(100, Math.round(((dbm + 95) / 55) * 100)));
+		if (dbm >= -58) return { pct: pct, textCls: 'tw-sig-excellent', fillCls: 'tw-fill-excellent', badgeCls: 'tw-badge-success', label: t('sigExcellent') };
+		if (dbm >= -68) return { pct: pct, textCls: 'tw-sig-good', fillCls: 'tw-fill-good', badgeCls: 'tw-badge-info', label: t('sigGood') };
+		if (dbm >= -77) return { pct: pct, textCls: 'tw-sig-fair', fillCls: 'tw-fill-fair', badgeCls: 'tw-badge-warn', label: t('sigFair') };
+		return { pct: pct, textCls: 'tw-sig-poor', fillCls: 'tw-fill-poor', badgeCls: 'tw-badge-danger', label: t('sigPoor') };
+	}
+
+	function fmtBytes(b) {
+		var u = ['B', 'KB', 'MB', 'GB'];
+		var i = 0;
+		while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
+		return b.toFixed(i === 0 ? 0 : 1) + ' ' + u[i];
+	}
+
+	function fmtTime(s) {
+		var h = Math.floor(s / 3600);
+		var m = Math.floor((s % 3600) / 60);
+		return (h ? h + 'h ' : '') + m + 'm';
+	}
+
+	function playBeep(dbm) {
+		try {
+			var AC = window.AudioContext || window.webkitAudioContext;
+			if (!AC) return;
+			if (!audioCtx) audioCtx = new AC();
+			var osc = audioCtx.createOscillator();
+			var gain = audioCtx.createGain();
+			var norm = Math.max(0, Math.min(1, (dbm + 95) / 55));
+			osc.frequency.value = 320 + Math.round(norm * 880);
+			gain.gain.value = 0.08;
+			osc.connect(gain);
+			gain.connect(audioCtx.destination);
+			osc.start();
+			osc.stop(audioCtx.currentTime + 0.08);
+		} catch (e) {}
+	}
+
+	function modeLabel(m) {
+		if (m === 'sta_wds') return 'Station + WDS';
+		if (m === 'sta_router') return 'Station Router';
+		return 'AP Bridge + WDS';
+	}
+
+	function renderDashboard() {
+		var isOpen = state.encryption === 'none';
+		return `
+			${isOpen ? `
+				<div class="tw-alert tw-alert-warn">
+					<strong>⚠</strong>
+					<div>
+						<div>${t('openWifiWarning')}</div>
+						<div class="tw-mt"><button class="tw-btn tw-btn-primary tw-btn-sm" data-goto="wizard">${t('openWizard')}</button></div>
+					</div>
+				</div>
+			` : ''}
+			<div class="tw-grid tw-grid-4 tw-mb">
+				<div class="tw-card">
+					<div class="tw-stat-label">${t('lanIp')}</div>
+					<div class="tw-stat-value tw-mono">${state.lan_ip}</div>
+					<div class="tw-stat-sub">${t('operatingMode')}: ${modeLabel(state.mode)}${state.vlan_enabled ? ' · VLAN ' + state.vlan_id : ''}</div>
+				</div>
+				<div class="tw-card">
+					<div class="tw-stat-label">${t('connectedCount')}</div>
+					<div class="tw-stat-value">${state.clients.length}</div>
+					<div class="tw-stat-sub">${t('uptime')}: 3d 14h 22m</div>
+				</div>
+				<div class="tw-card">
+					<div class="tw-stat-label">${t('ramUsage')}</div>
+					<div class="tw-stat-value">34%</div>
+					<div class="tw-progress"><span style="width:34%"></span></div>
+					<div class="tw-stat-sub">${t('cpuLoad')}: 0.14</div>
+				</div>
+				<div class="tw-card">
+					<div class="tw-stat-label">${t('mikrotikNeighbors')}</div>
+					<div class="tw-stat-value"><span class="tw-badge ${state.mndp_enabled ? 'tw-badge-success' : 'tw-badge-warn'}">${state.mndp_enabled ? t('active') : t('inactive')}</span></div>
+					<div class="tw-stat-sub">MNDP / LLDP · SNMP · Watchdog</div>
+				</div>
+			</div>
+			<div class="tw-grid tw-grid-2">
+				<div class="tw-card">
+					<div class="tw-card-header">
+						<h2 class="tw-card-title">${t('radiosTitle')}</h2>
+						<button class="tw-btn tw-btn-sm" data-goto="alignment">${t('openAlignment')}</button>
+					</div>
+					<div class="tw-toggle-row tw-mb">
+						<div>
+							<div style="font-weight:700">${state.ssid24}</div>
+							<div class="tw-stat-sub">${t('band24')} · ${t('channel')} 6 · 20 dBm</div>
+						</div>
+						<span class="tw-badge ${isOpen ? 'tw-badge-warn' : 'tw-badge-success'}">${isOpen ? t('openSec') : t('wpa2Sec')}</span>
+					</div>
+					<div class="tw-toggle-row">
+						<div>
+							<div style="font-weight:700">${state.ssid5}</div>
+							<div class="tw-stat-sub">${t('band5')} · ${t('channel')} 149 · 23 dBm</div>
+						</div>
+						<span class="tw-badge ${isOpen ? 'tw-badge-warn' : 'tw-badge-success'}">${isOpen ? t('openSec') : t('wpa2Sec')}</span>
+					</div>
+				</div>
+				<div class="tw-card">
+					<div class="tw-card-header">
+						<h2 class="tw-card-title">${t('sysStatus')}</h2>
+						<span class="tw-badge tw-badge-info tw-mono">v1.0.0</span>
+					</div>
+					<div class="tw-toggle-row tw-mb">
+						<span class="tw-label">${t('boardModel')}</span>
+						<span class="tw-mono">COMFAST CF-EW71 v2 (ath79)</span>
+					</div>
+					<div class="tw-toggle-row tw-mb">
+						<span class="tw-label">${t('firmwareVer')}</span>
+						<span class="tw-mono">TuwfanWrt 1.0 (OpenWrt 23.05.5)</span>
+					</div>
+					<div class="tw-flex tw-mt">
+						<button class="tw-btn tw-btn-primary" data-goto="wizard">${t('openWizard')}</button>
+						<button class="tw-btn" data-goto="tools">${t('openScan')}</button>
+					</div>
+				</div>
+			</div>
+		`;
+	}
+
+	function renderWizard() {
+		return `
+			<div class="tw-card tw-mb">
+				<div class="tw-card-header"><h2 class="tw-card-title">${t('wizardTitle')}</h2></div>
+				<p class="tw-stat-sub tw-mb">${t('wizardSubtitle')}</p>
+				<div class="tw-mode-grid">
+					<div class="tw-mode-card ${state.mode === 'ap_wds' ? 'selected' : ''}" data-mode="ap_wds">
+						<div class="tw-mode-title">${t('modeApWds')}</div>
+						<p class="tw-mode-desc">${t('modeApWdsDesc')}</p>
+					</div>
+					<div class="tw-mode-card ${state.mode === 'sta_wds' ? 'selected' : ''}" data-mode="sta_wds">
+						<div class="tw-mode-title">${t('modeStaWds')}</div>
+						<p class="tw-mode-desc">${t('modeStaWdsDesc')}</p>
+					</div>
+					<div class="tw-mode-card ${state.mode === 'sta_router' ? 'selected' : ''}" data-mode="sta_router">
+						<div class="tw-mode-title">${t('modeStaRouter')}</div>
+						<p class="tw-mode-desc">${t('modeStaRouterDesc')}</p>
+					</div>
+				</div>
+			</div>
+			<div class="tw-grid tw-grid-2 tw-mb">
+				<div class="tw-card">
+					<div class="tw-card-header"><h2 class="tw-card-title">${t('wifiSettings')}</h2></div>
+					<div class="tw-form-grid">
+						<div class="tw-field">
+							<label class="tw-label">${t('bandSelect')}</label>
+							<select class="tw-select" id="w-band">
+								<option value="both" ${state.band === 'both' ? 'selected' : ''}>${t('bandBoth')}</option>
+								<option value="2g" ${state.band === '2g' ? 'selected' : ''}>${t('band24')}</option>
+								<option value="5g" ${state.band === '5g' ? 'selected' : ''}>${t('band5')}</option>
+							</select>
+						</div>
+						<div class="tw-field">
+							<label class="tw-label">${t('securityMode')}</label>
+							<select class="tw-select" id="w-sec">
+								<option value="none" ${state.encryption === 'none' ? 'selected' : ''}>${t('openSec')}</option>
+								<option value="psk2" ${state.encryption === 'psk2' ? 'selected' : ''}>${t('wpa2Sec')}</option>
+							</select>
+						</div>
+						<div class="tw-field">
+							<label class="tw-label">${t('ssid24Label')}</label>
+							<input class="tw-input" id="w-ssid24" value="${state.ssid24}" />
+						</div>
+						<div class="tw-field">
+							<label class="tw-label">${t('ssid5Label')}</label>
+							<input class="tw-input" id="w-ssid5" value="${state.ssid5}" />
+						</div>
+						<div class="tw-field">
+							<label class="tw-label">${t('wifiPassword')}</label>
+							<input class="tw-input" type="password" id="w-key" value="${state.key}" placeholder="••••••••" ${state.encryption === 'none' ? 'disabled' : ''} />
+						</div>
+					</div>
+					<div class="tw-toggle-row tw-mt">
+						<span>${t('wdsTransparent')}</span>
+						<label class="tw-switch"><input type="checkbox" id="w-wds" ${state.wds ? 'checked' : ''} /><span class="tw-slider"></span></label>
+					</div>
+				</div>
+				<div class="tw-card">
+					<div class="tw-card-header"><h2 class="tw-card-title">${t('vlanNetworkSettings')}</h2></div>
+					<div class="tw-toggle-row tw-mb">
+						<span>${t('enableVlan')}</span>
+						<label class="tw-switch"><input type="checkbox" id="w-vlan" ${state.vlan_enabled ? 'checked' : ''} /><span class="tw-slider"></span></label>
+					</div>
+					<div class="tw-form-grid">
+						<div class="tw-field">
+							<label class="tw-label">${t('vlanId')}</label>
+							<input class="tw-input tw-mono" type="number" id="w-vlanid" min="1" max="4094" value="${state.vlan_id}" ${state.vlan_enabled ? '' : 'disabled'} />
+						</div>
+						<div class="tw-field">
+							<label class="tw-label">${t('mgmtIp')}</label>
+							<input class="tw-input tw-mono" id="w-ip" value="${state.lan_ip}" />
+						</div>
+						<div class="tw-field">
+							<label class="tw-label">${t('gatewayIp')}</label>
+							<input class="tw-input tw-mono" id="w-gw" value="${state.gateway}" />
+						</div>
+					</div>
+				</div>
+			</div>
+			<div class="tw-alert tw-alert-info"><strong>🛡</strong><div>${t('rollbackNotice')}</div></div>
+			<div id="w-msg"></div>
+			<button class="tw-btn tw-btn-primary" id="w-apply">${t('applySafe')}</button>
+		`;
+	}
+
+	function renderAlignment() {
+		var sig = state.alignBaseDbm;
+		var noise = -95;
+		var meta = sigMeta(sig);
+		return `
+			<div class="tw-card">
+				<div class="tw-card-header">
+					<h2 class="tw-card-title">${t('alignmentTitle')}</h2>
+					<div class="tw-flex">
+						<button class="tw-btn tw-btn-sm ${state.alignBeep ? 'tw-btn-primary' : ''}" id="a-beep">🔊 ${t('beepToggle')}</button>
+						<button class="tw-btn tw-btn-sm" id="a-pause">${state.alignPaused ? t('resumeLive') : t('pauseLive')}</button>
+					</div>
+				</div>
+				<div class="tw-signal-hero">
+					<div class="tw-stat-label">${t('signalStrength')}</div>
+					<div class="tw-signal-dbm ${meta.textCls}" id="a-dbm">${sig} dBm</div>
+					<div class="tw-mt"><span class="tw-badge ${meta.badgeCls}" id="a-badge">${meta.label}</span></div>
+					<div class="tw-signal-bar-track"><div class="tw-signal-bar-fill ${meta.fillCls}" id="a-bar" style="width:${meta.pct}%"></div></div>
+					<div class="tw-stat-sub tw-mono">${t('channel')} 149 (5745 MHz) · ${t('remoteBssid')}: 48:8F:5A:21:9C:04</div>
+				</div>
+				<div class="tw-toggle-row tw-mb">
+					<span class="tw-label">${t('simSlider')}</span>
+					<input type="range" id="a-slider" min="-90" max="-40" value="${state.alignBaseDbm}" style="flex:1;max-width:340px" />
+				</div>
+				<div class="tw-grid tw-grid-4">
+					<div class="tw-card"><div class="tw-stat-label">${t('snrLabel')}</div><div class="tw-stat-value tw-mono" id="a-snr">+${sig - noise} dB</div></div>
+					<div class="tw-card"><div class="tw-stat-label">${t('noiseFloor')}</div><div class="tw-stat-value tw-mono">${noise} dBm</div></div>
+					<div class="tw-card"><div class="tw-stat-label">${t('linkQuality')}</div><div class="tw-stat-value tw-mono" id="a-ccq">${meta.pct}%</div></div>
+					<div class="tw-card"><div class="tw-stat-label">${t('txRate')} / ${t('rxRate')}</div><div class="tw-stat-value tw-mono" style="font-size:1.15rem" id="a-rate">300 / 270 Mbps</div></div>
+				</div>
+			</div>
+		`;
+	}
+
+	function renderClients() {
+		var q = state.searchQuery.toLowerCase();
+		var rows = state.clients.filter(function(c) {
+			return !q || (c.mac + ' ' + c.ip + ' ' + c.hostname).toLowerCase().indexOf(q) !== -1;
+		});
+		return `
+			<div class="tw-card">
+				<div class="tw-card-header">
+					<div class="tw-flex">
+						<h2 class="tw-card-title">${t('clientsTitle')}</h2>
+						<span class="tw-badge tw-badge-info">${rows.length}</span>
+					</div>
+					<input class="tw-input" id="c-search" style="max-width:300px" type="search" value="${state.searchQuery}" placeholder="${t('searchClients')}" />
+				</div>
+				<div class="tw-table-wrap">
+					<table class="tw-table">
+						<thead><tr>
+							<th>${t('colMac')}</th><th>${t('colIp')}</th><th>${t('colBand')}</th><th>${t('colSignal')}</th>
+							<th>${t('colRates')}</th><th>${t('colTraffic')}</th><th>${t('colTime')}</th><th>${t('colAction')}</th>
+						</tr></thead>
+						<tbody>
+							${rows.length ? rows.map(function(c) {
+								var m = sigMeta(c.signal);
+								return `<tr>
+									<td class="tw-mono">${c.mac}</td>
+									<td><div class="tw-mono">${c.ip}</div><div class="tw-stat-sub">${c.hostname}</div></td>
+									<td><span class="tw-badge tw-badge-info">${c.band}</span></td>
+									<td><span class="tw-badge ${m.badgeCls} tw-mono">${c.signal} dBm</span></td>
+									<td class="tw-mono">${c.tx} / ${c.rx} Mbps</td>
+									<td class="tw-mono">↓ ${fmtBytes(c.rxBytes)} · ↑ ${fmtBytes(c.txBytes)}</td>
+									<td class="tw-mono">${fmtTime(c.time)}</td>
+									<td><button class="tw-btn tw-btn-danger tw-btn-sm" data-kick="${c.mac}">${t('kickBtn')}</button></td>
+								</tr>`;
+							}).join('') : `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--tw-text-muted)">${t('noClients')}</td></tr>`}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		`;
+	}
+
+	function renderTools() {
+		return `
+			<div class="tw-card tw-mb">
+				<div class="tw-card-header"><h2 class="tw-card-title">${t('pingTab')} & ${t('traceTab')}</h2></div>
+				<div class="tw-flex">
+					<div class="tw-field" style="flex:1;min-width:200px">
+						<label class="tw-label">${t('targetHost')}</label>
+						<input class="tw-input tw-mono" id="t-host" value="${state.gateway}" />
+					</div>
+					<div class="tw-field">
+						<label class="tw-label">${t('pingCount')}</label>
+						<input class="tw-input tw-mono" type="number" id="t-count" value="4" style="max-width:100px" />
+					</div>
+					<div class="tw-flex" style="margin-top:22px">
+						<button class="tw-btn tw-btn-primary" id="t-ping">${t('runPing')}</button>
+						<button class="tw-btn" id="t-trace">${t('runTrace')}</button>
+					</div>
+				</div>
+				<pre class="tw-console tw-mt" id="t-console">Ready — TuwfanWrt Diagnostics (Preview Mode)</pre>
+			</div>
+			<div class="tw-card">
+				<div class="tw-card-header">
+					<h2 class="tw-card-title">${t('scanTab')}</h2>
+					<div class="tw-flex">
+						<select class="tw-select" id="t-band" style="max-width:170px">
+							<option value="2g">2.4GHz (radio0)</option>
+							<option value="5g">5GHz (radio1)</option>
+						</select>
+						<button class="tw-btn tw-btn-primary" id="t-scan">${t('runScan')}</button>
+					</div>
+				</div>
+				<div class="tw-table-wrap">
+					<table class="tw-table">
+						<thead><tr><th>${t('scanSsid')}</th><th>${t('scanBssid')}</th><th>${t('scanChannel')}</th><th>${t('scanSignal')}</th><th>${t('scanEnc')}</th></tr></thead>
+						<tbody id="t-scan-body">
+							<tr><td colspan="5" style="text-align:center;padding:18px;color:var(--tw-text-muted)">—</td></tr>
+						</tbody>
+					</table>
+				</div>
+			</div>
+		`;
+	}
+
+	function renderMikrotik() {
+		return `
+			<div class="tw-card tw-mb">
+				<div class="tw-card-header"><h2 class="tw-card-title">${t('mikrotikTitle')}</h2></div>
+				<div class="tw-field tw-mb" style="max-width:360px">
+					<label class="tw-label">${t('identityLabel')}</label>
+					<input class="tw-input" id="m-id" value="${state.identity}" />
+				</div>
+				<div class="tw-grid tw-grid-2">
+					<div class="tw-toggle-row">
+						<div><div style="font-weight:700">${t('mndpLabel')}</div><div class="tw-stat-sub">${t('mndpDesc')}</div></div>
+						<label class="tw-switch"><input type="checkbox" id="m-mndp" ${state.mndp_enabled ? 'checked' : ''} /><span class="tw-slider"></span></label>
+					</div>
+					<div class="tw-toggle-row">
+						<div><div style="font-weight:700">${t('lldpLabel')}</div><div class="tw-stat-sub">${t('lldpDesc')}</div></div>
+						<label class="tw-switch"><input type="checkbox" id="m-lldp" ${state.lldp_enabled ? 'checked' : ''} /><span class="tw-slider"></span></label>
+					</div>
+				</div>
+			</div>
+			<div class="tw-grid tw-grid-2 tw-mb">
+				<div class="tw-card">
+					<div class="tw-card-header"><h2 class="tw-card-title">${t('watchdogSection')}</h2></div>
+					<div class="tw-toggle-row tw-mb">
+						<span>${t('watchdogEnable')}</span>
+						<label class="tw-switch"><input type="checkbox" id="m-wd" ${state.watchdog_enabled ? 'checked' : ''} /><span class="tw-slider"></span></label>
+					</div>
+					<div class="tw-form-grid">
+						<div class="tw-field"><label class="tw-label">${t('watchdogTarget')}</label><input class="tw-input tw-mono" id="m-wdt" value="${state.watchdog_target}" /></div>
+						<div class="tw-field"><label class="tw-label">${t('watchdogPeriod')}</label><input class="tw-input tw-mono" id="m-wdp" value="${state.watchdog_period}" /></div>
+						<div class="tw-field"><label class="tw-label">${t('watchdogPingInterval')}</label><input class="tw-input tw-mono" id="m-wdi" value="${state.watchdog_ping_period}" /></div>
+					</div>
+				</div>
+				<div class="tw-card">
+					<div class="tw-card-header"><h2 class="tw-card-title">${t('snmpSection')}</h2></div>
+					<div class="tw-toggle-row tw-mb">
+						<span>${t('snmpEnable')}</span>
+						<label class="tw-switch"><input type="checkbox" id="m-snmp" ${state.snmp_enabled ? 'checked' : ''} /><span class="tw-slider"></span></label>
+					</div>
+					<div class="tw-form-grid">
+						<div class="tw-field"><label class="tw-label">${t('snmpCommunity')}</label><input class="tw-input tw-mono" id="m-comm" value="${state.snmp_community}" /></div>
+						<div class="tw-field"><label class="tw-label">${t('sshPort')}</label><input class="tw-input tw-mono" type="number" id="m-ssh" value="${state.ssh_port}" /></div>
+					</div>
+				</div>
+			</div>
+			<div id="m-msg"></div>
+			<button class="tw-btn tw-btn-primary" id="m-save">${t('saveMikrotik')}</button>
+		`;
+	}
+
+	function render() {
+		if (alignTimer) { clearInterval(alignTimer); alignTimer = null; }
+		var tabs = [
+			{ id: 'dashboard', label: t('navDashboard') },
+			{ id: 'wizard', label: t('navWizard') },
+			{ id: 'alignment', label: t('navAlignment') },
+			{ id: 'clients', label: t('navClients') },
+			{ id: 'tools', label: t('navTools') },
+			{ id: 'mikrotik', label: t('navMikrotik') }
+		];
+
+		var bodyHtml = '';
+		if (state.tab === 'dashboard') bodyHtml = renderDashboard();
+		else if (state.tab === 'wizard') bodyHtml = renderWizard();
+		else if (state.tab === 'alignment') bodyHtml = renderAlignment();
+		else if (state.tab === 'clients') bodyHtml = renderClients();
+		else if (state.tab === 'tools') bodyHtml = renderTools();
+		else if (state.tab === 'mikrotik') bodyHtml = renderMikrotik();
+
+		document.getElementById('mount').innerHTML = `
+			<div class="tw-app" dir="${state.lang === 'ar' ? 'rtl' : 'ltr'}" data-theme="${state.theme}">
+				<header class="tw-header">
+					<div class="tw-brand">
+						<img class="tw-brand-logo" src="../branding/logo.svg" alt="TuwfanWrt" />
+						<div>
+							<h1 class="tw-brand-title">TuwfanWrt</h1>
+							<p class="tw-brand-sub">${t('brandSub')}</p>
+						</div>
+					</div>
+					<div class="tw-header-actions">
+						<span class="tw-badge tw-badge-info tw-mono">${state.identity}</span>
+						<button class="tw-btn tw-btn-sm" id="btn-lang">${t('langToggle')}</button>
+						<button class="tw-btn tw-btn-sm" id="btn-theme">${state.theme === 'dark' ? t('themeLight') : t('themeDark')}</button>
+					</div>
+				</header>
+				<nav class="tw-nav">
+					${tabs.map(function(tb) {
+						return `<button class="tw-nav-item ${state.tab === tb.id ? 'active' : ''}" data-goto="${tb.id}">${tb.label}</button>`;
+					}).join('')}
+				</nav>
+				${bodyHtml}
+			</div>
+		`;
+
+		bindEvents();
+	}
+
+	function bindEvents() {
+		document.getElementById('btn-lang').onclick = function() {
+			state.lang = state.lang === 'ar' ? 'en' : 'ar';
+			render();
+		};
+		document.getElementById('btn-theme').onclick = function() {
+			state.theme = state.theme === 'dark' ? 'light' : 'dark';
+			render();
+		};
+		document.querySelectorAll('[data-goto]').forEach(function(el) {
+			el.onclick = function() { state.tab = el.getAttribute('data-goto'); render(); };
+		});
+
+		if (state.tab === 'wizard') {
+			document.querySelectorAll('[data-mode]').forEach(function(el) {
+				el.onclick = function() {
+					state.mode = el.getAttribute('data-mode');
+					state.wds = state.mode !== 'sta_router';
+					render();
+				};
+			});
+			document.getElementById('w-sec').onchange = function(e) {
+				document.getElementById('w-key').disabled = (e.target.value === 'none');
+			};
+			document.getElementById('w-vlan').onchange = function(e) {
+				document.getElementById('w-vlanid').disabled = !e.target.checked;
+			};
+			document.getElementById('w-apply').onclick = function() {
+				state.band = document.getElementById('w-band').value;
+				state.encryption = document.getElementById('w-sec').value;
+				state.ssid24 = document.getElementById('w-ssid24').value.trim();
+				state.ssid5 = document.getElementById('w-ssid5').value.trim();
+				state.key = document.getElementById('w-key').value;
+				state.wds = document.getElementById('w-wds').checked;
+				state.vlan_enabled = document.getElementById('w-vlan').checked;
+				state.vlan_id = parseInt(document.getElementById('w-vlanid').value, 10) || 100;
+				state.lan_ip = document.getElementById('w-ip').value.trim();
+				state.gateway = document.getElementById('w-gw').value.trim();
+				document.getElementById('w-msg').innerHTML = `<div class="tw-alert tw-alert-success">${t('savedSuccess')}</div>`;
+			};
+		}
+
+		if (state.tab === 'alignment') {
+			document.getElementById('a-beep').onclick = function() { state.alignBeep = !state.alignBeep; render(); };
+			document.getElementById('a-pause').onclick = function() { state.alignPaused = !state.alignPaused; render(); };
+			document.getElementById('a-slider').oninput = function(e) { state.alignBaseDbm = parseInt(e.target.value, 10); };
+
+			alignTimer = setInterval(function() {
+				if (state.alignPaused) return;
+				var jitter = Math.floor(Math.random() * 5) - 2;
+				var sig = Math.max(-92, Math.min(-38, state.alignBaseDbm + jitter));
+				var m = sigMeta(sig);
+				var dbmEl = document.getElementById('a-dbm');
+				if (!dbmEl) return;
+				dbmEl.textContent = sig + ' dBm';
+				dbmEl.className = 'tw-signal-dbm ' + m.textCls;
+				var bEl = document.getElementById('a-badge');
+				bEl.textContent = m.label;
+				bEl.className = 'tw-badge ' + m.badgeCls;
+				var bar = document.getElementById('a-bar');
+				bar.style.width = m.pct + '%';
+				bar.className = 'tw-signal-bar-fill ' + m.fillCls;
+				document.getElementById('a-snr').textContent = '+' + (sig + 95) + ' dB';
+				document.getElementById('a-ccq').textContent = m.pct + '%';
+				if (state.alignBeep) playBeep(sig);
+			}, 1100);
+		}
+
+		if (state.tab === 'clients') {
+			var inp = document.getElementById('c-search');
+			inp.oninput = function(e) {
+				state.searchQuery = e.target.value;
+				render();
+				var next = document.getElementById('c-search');
+				if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
+			};
+			document.querySelectorAll('[data-kick]').forEach(function(btn) {
+				btn.onclick = function() {
+					var mac = btn.getAttribute('data-kick');
+					state.clients = state.clients.filter(function(c) { return c.mac !== mac; });
+					render();
+				};
+			});
+		}
+
+		if (state.tab === 'tools') {
+			document.getElementById('t-ping').onclick = function() {
+				var host = document.getElementById('t-host').value.trim();
+				var c = parseInt(document.getElementById('t-count').value, 10) || 4;
+				var lines = ['PING ' + host + ' (' + host + '): 56 data bytes'];
+				for (var i = 0; i < c; i++) {
+					lines.push('64 bytes from ' + host + ': seq=' + i + ' ttl=64 time=' + (0.8 + Math.random() * 1.4).toFixed(2) + ' ms');
+				}
+				lines.push('--- ' + host + ' ping statistics ---');
+				lines.push(c + ' packets transmitted, ' + c + ' packets received, 0% packet loss');
+				document.getElementById('t-console').textContent = lines.join('\n');
+			};
+			document.getElementById('t-trace').onclick = function() {
+				var host = document.getElementById('t-host').value.trim();
+				document.getElementById('t-console').textContent =
+					'traceroute to ' + host + ', 15 hops max\n' +
+					' 1  ' + state.gateway + ' (MikroTik-Core)  1.12 ms  0.98 ms  1.05 ms\n' +
+					' 2  ' + host + '  2.41 ms  2.18 ms  2.30 ms';
+			};
+			document.getElementById('t-scan').onclick = function() {
+				var band = document.getElementById('t-band').value;
+				var aps = band === '5g' ? [
+					{ ssid: 'Tuwfan.wrt-5G', bssid: '48:8F:5A:21:9C:04', ch: 149, sig: -52, enc: 'Open' },
+					{ ssid: 'Tuwfan-Backhaul-North', bssid: 'C4:AD:34:AA:11:02', ch: 157, sig: -63, enc: 'WPA2-PSK' },
+					{ ssid: 'ISP-Sector-West', bssid: '74:4D:28:90:12:44', ch: 36, sig: -76, enc: 'WPA2-PSK' }
+				] : [
+					{ ssid: 'Tuwfan.wrt-2.4G', bssid: '48:8F:5A:21:9C:05', ch: 6, sig: -48, enc: 'Open' },
+					{ ssid: 'AlAmal-Net-AP2', bssid: 'DC:2C:6E:11:22:33', ch: 1, sig: -67, enc: 'Open' },
+					{ ssid: 'Home-WiFi-24', bssid: 'A0:F3:C1:44:55:66', ch: 11, sig: -82, enc: 'WPA2-PSK' }
+				];
+				document.getElementById('t-scan-body').innerHTML = aps.map(function(a) {
+					var m = sigMeta(a.sig);
+					return `<tr>
+						<td style="font-weight:700">${a.ssid}</td>
+						<td class="tw-mono">${a.bssid}</td>
+						<td class="tw-mono">${a.ch}</td>
+						<td><span class="tw-badge ${m.badgeCls} tw-mono">${a.sig} dBm</span></td>
+						<td>${a.enc}</td>
+					</tr>`;
+				}).join('');
+			};
+		}
+
+		if (state.tab === 'mikrotik') {
+			document.getElementById('m-save').onclick = function() {
+				state.identity = document.getElementById('m-id').value.trim() || 'TuwfanWrt';
+				state.mndp_enabled = document.getElementById('m-mndp').checked;
+				state.lldp_enabled = document.getElementById('m-lldp').checked;
+				state.watchdog_enabled = document.getElementById('m-wd').checked;
+				state.watchdog_target = document.getElementById('m-wdt').value.trim();
+				state.watchdog_period = document.getElementById('m-wdp').value.trim();
+				state.watchdog_ping_period = document.getElementById('m-wdi').value.trim();
+				state.snmp_enabled = document.getElementById('m-snmp').checked;
+				state.snmp_community = document.getElementById('m-comm').value.trim();
+				state.ssh_port = parseInt(document.getElementById('m-ssh').value, 10) || 22;
+				document.getElementById('m-msg').innerHTML = `<div class="tw-alert tw-alert-success">${t('savedSuccess')}</div>`;
+			};
+		}
+	}
+
+	render();
+})();
+</script>
+</body>
+</html>

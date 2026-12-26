@@ -1,0 +1,60 @@
+{
+	"admin/tuwfan": {
+		"title": "TuwfanWrt",
+		"order": 1,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [ "luci-app-custom-net" ]
+		}
+	},
+	"admin/tuwfan/dashboard": {
+		"title": "Dashboard",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "custom-net/dashboard"
+		}
+	},
+	"admin/tuwfan/wizard": {
+		"title": "Quick Setup",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "custom-net/wizard"
+		}
+	},
+	"admin/tuwfan/alignment": {
+		"title": "Signal Alignment",
+		"order": 30,
+		"action": {
+			"type": "view",
+			"path": "custom-net/alignment"
+		}
+	},
+	"admin/tuwfan/clients": {
+		"title": "Connected Clients",
+		"order": 40,
+		"action": {
+			"type": "view",
+			"path": "custom-net/clients"
+		}
+	},
+	"admin/tuwfan/tools": {
+		"title": "Network Tools",
+		"order": 50,
+		"action": {
+			"type": "view",
+			"path": "custom-net/tools"
+		}
+	},
+	"admin/tuwfan/mikrotik": {
+		"title": "MikroTik & Services",
+		"order": 60,
+		"action": {
+			"type": "view",
+			"path": "custom-net/mikrotik"
+		}
+	}
+}

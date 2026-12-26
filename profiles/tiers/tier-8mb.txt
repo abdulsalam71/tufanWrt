@@ -1,0 +1,3 @@
+# TuwfanWrt 8MB Flash Tier (Ultra-lean)
+# Uses lightweight ucode MNDP beacon instead of heavy lldpd to stay safely under 8MB flash.
+# Add extra packages here only if verified with check-image-size.sh.
