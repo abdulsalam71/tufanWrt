@@ -49,7 +49,7 @@ return view.extend({
 		var mndpChk = E('input', { 'type': 'checkbox', 'checked': cfg.mndp_enabled !== false ? 'checked' : null });
 		var lldpChk = E('input', { 'type': 'checkbox', 'checked': cfg.lldp_enabled ? 'checked' : null });
 
-		var wdChk = E('input', { 'type': 'checkbox', 'checked': cfg.watchdog_enabled !== false ? 'checked' : null });
+		var wdChk = E('input', { 'type': 'checkbox', 'checked': cfg.watchdog_enabled ? 'checked' : null });
 		var wdTarget = E('input', { 'class': 'tw-input tw-mono', 'type': 'text', 'value': cfg.watchdog_target || '192.168.88.254' });
 		var wdPeriod = E('input', { 'class': 'tw-input tw-mono', 'type': 'text', 'value': cfg.watchdog_period || '5m' });
 		var wdInterval = E('input', { 'class': 'tw-input tw-mono', 'type': 'text', 'value': cfg.watchdog_ping_period || '30s' });

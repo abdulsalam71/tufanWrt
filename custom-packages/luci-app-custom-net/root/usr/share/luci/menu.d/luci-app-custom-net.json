@@ -1,7 +1,7 @@
 {
 	"admin/tuwfan": {
 		"title": "TuwfanWrt",
-		"order": 1,
+		"order": 0,
 		"action": {
 			"type": "firstchild"
 		},

@@ -1,0 +1,112 @@
+#!/bin/sh /etc/rc.common
+# TuwfanWrt First-Boot Wi-Fi Initializer (START=96 - runs after wireless drivers load)
+# Fixes timing on mediatek/filogic (MT7981B) and other boards where /etc/config/wireless
+# is generated after uci-defaults finishes.
+
+START=96
+
+detect_radio_band() {
+	local radio="$1"
+	local band hwmode channel
+
+	band="$(uci -q get wireless."$radio".band)"
+	case "$band" in
+		5g|6g) echo "5g"; return ;;
+		2g) echo "2g"; return ;;
+	esac
+
+	hwmode="$(uci -q get wireless."$radio".hwmode)"
+	[ "$hwmode" = "11a" ] && { echo "5g"; return; }
+
+	channel="$(uci -q get wireless."$radio".channel)"
+	if [ -n "$channel" ] && [ "$channel" != "auto" ]; then
+		if [ "$channel" -gt 14 ] 2>/dev/null; then
+			echo "5g"
+			return
+		fi
+	fi
+
+	echo "2g"
+}
+
+configure_radio() {
+	local radio="$1"
+	local band ssid iface
+
+	band="$(detect_radio_band "$radio")"
+	if [ "$band" = "5g" ]; then
+		ssid="$SSID_5"
+	else
+		ssid="$SSID_24"
+	fi
+
+	uci set wireless."$radio".disabled='0'
+	uci set wireless."$radio".country='00'
+
+	iface="default_${radio}"
+	if ! uci -q get wireless."$iface" >/dev/null 2>&1; then
+		local idx=0 found=""
+		while uci -q get wireless.@wifi-iface["$idx"] >/dev/null 2>&1; do
+			if [ "$(uci -q get wireless.@wifi-iface["$idx"].device)" = "$radio" ]; then
+				found="@wifi-iface[$idx]"
+				break
+			fi
+			idx=$((idx + 1))
+		done
+		if [ -n "$found" ]; then
+			iface="$found"
+		else
+			uci set wireless."$iface"=wifi-iface
+			uci set wireless."$iface".device="$radio"
+		fi
+	fi
+
+	uci set wireless."$iface".disabled='0'
+	uci set wireless."$iface".network='lan'
+	uci set wireless."$iface".mode='ap'
+	uci set wireless."$iface".ssid="$ssid"
+	uci set wireless."$iface".encryption="$WIFI_ENC"
+	uci set wireless."$iface".wds='1'
+	if [ "$WIFI_ENC" != "none" ] && [ -n "$WIFI_KEY" ]; then
+		uci set wireless."$iface".key="$WIFI_KEY"
+	else
+		uci -q delete wireless."$iface".key
+	fi
+}
+
+start() {
+	local done_flag
+	done_flag="$(uci -q get tuwfan.main.wifi_initialized || echo '0')"
+	[ "$done_flag" = "1" ] && return 0
+
+	SSID_24="$(uci -q get tuwfan.main.default_ssid24 || echo 'Tuwfan.wrt-2.4G')"
+	SSID_5="$(uci -q get tuwfan.main.default_ssid5 || echo 'Tuwfan.wrt-5G')"
+	WIFI_ENC="$(uci -q get tuwfan.main.default_encryption || echo 'none')"
+	WIFI_KEY="$(uci -q get tuwfan.main.default_key || echo '')"
+
+	# Wait briefly for wireless phys to appear, then ensure /etc/config/wireless exists
+	local tries=0
+	while [ "$tries" -lt 10 ]; do
+		if [ -d /sys/class/ieee80211 ] && [ -n "$(ls -A /sys/class/ieee80211 2>/dev/null)" ]; then
+			break
+		fi
+		sleep 1
+		tries=$((tries + 1))
+	done
+
+	if [ ! -s /etc/config/wireless ]; then
+		/sbin/wifi config >/dev/null 2>&1
+	fi
+
+	if [ -s /etc/config/wireless ]; then
+		. /lib/functions.sh
+		config_load wireless
+		config_foreach configure_radio wifi-device
+		uci commit wireless
+
+		uci set tuwfan.main.wifi_initialized='1'
+		uci commit tuwfan
+
+		/sbin/wifi reload >/dev/null 2>&1 &
+	fi
+}

@@ -32,7 +32,7 @@
     "lldpEnabled": true,
     "snmpEnabled": true,
     "snmpCommunity": "tuwfan_ro",
-    "watchdogEnabled": true,
+    "watchdogEnabled": false,
     "watchdogTarget": "192.168.88.254",
     "watchdogPeriod": "5m",
     "watchdogPingPeriod": "30s",

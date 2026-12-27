@@ -40,6 +40,10 @@ if [ -f "$TUWFAN_CFG" ]; then
 		-e "s|option system_name '.*'|option system_name '${SYS_NAME}'|" \
 		-e "s|option version '.*'|option version '${SYS_VER}'|" \
 		-e "s|option gateway '.*'|option gateway '${WD_TARGET}'|" \
+		-e "s|option default_ssid24 '.*'|option default_ssid24 '${SSID_24}'|" \
+		-e "s|option default_ssid5 '.*'|option default_ssid5 '${SSID_5}'|" \
+		-e "s|option default_encryption '.*'|option default_encryption '${WIFI_ENC}'|" \
+		-e "s|option default_key '.*'|option default_key '${WIFI_KEY}'|" \
 		-e "s|option watchdog_target '.*'|option watchdog_target '${WD_TARGET}'|" \
 		-e "s|option watchdog_period '.*'|option watchdog_period '${WD_PERIOD}'|" \
 		-e "s|option watchdog_ping_period '.*'|option watchdog_ping_period '${WD_PING}'|" \

@@ -24,7 +24,9 @@ if [ -f /etc/config/lldpd ]; then
 	[ -x /etc/init.d/lldpd ] && /etc/init.d/lldpd enable
 fi
 
-# 3. Configure Watchcat (Ping Watchdog against MikroTik gateway)
+# 3. Pre-configure Watchcat (disabled on first boot so bench setup never reboots unexpectedly;
+#    technician enables it in TuwfanWrt -> MikroTik & Services once connected to MikroTik)
+WD_ENABLED="$(uci -q get tuwfan.mikrotik.watchdog_enabled || echo '0')"
 if [ -f /etc/config/watchcat ] || [ -x /etc/init.d/watchcat ]; then
 	[ -f /etc/config/watchcat ] || touch /etc/config/watchcat
 	while uci -q delete watchcat.@watchcat[0]; do :; done
@@ -35,7 +37,13 @@ if [ -f /etc/config/watchcat ] || [ -x /etc/init.d/watchcat ]; then
 	uci set watchcat.mikrotik.pingperiod="$WD_PING"
 	uci set watchcat.mikrotik.forcedelay='60'
 	uci commit watchcat
-	[ -x /etc/init.d/watchcat ] && /etc/init.d/watchcat enable
+	if [ -x /etc/init.d/watchcat ]; then
+		if [ "$WD_ENABLED" = "1" ]; then
+			/etc/init.d/watchcat enable
+		else
+			/etc/init.d/watchcat disable
+		fi
+	fi
 fi
 
 # 4. Configure mini_snmpd for centralized monitoring

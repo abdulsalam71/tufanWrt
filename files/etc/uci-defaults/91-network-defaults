@@ -102,10 +102,22 @@ configure_radio() {
 	fi
 }
 
-if [ -f /etc/config/wireless ]; then
+# Enable post-boot Wi-Fi initializer so radios always configure even if drivers load late
+if [ -x /etc/init.d/tuwfan-wifi-init ]; then
+	/etc/init.d/tuwfan-wifi-init enable
+fi
+
+# Also configure immediately if /etc/config/wireless already exists
+if [ ! -s /etc/config/wireless ]; then
+	/sbin/wifi config >/dev/null 2>&1 || true
+fi
+
+if [ -s /etc/config/wireless ]; then
 	config_load wireless
 	config_foreach configure_radio wifi-device
 	uci commit wireless
+	uci set tuwfan.main.wifi_initialized='1'
+	uci commit tuwfan
 fi
 
 exit 0
