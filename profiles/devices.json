@@ -2,6 +2,20 @@
   "default_release": "23.05.5",
   "devices": [
     {
+      "id": "zk-3020-cmcc-a10-stock",
+      "name": "ZK-3020 / CMCC A10 (NMBM / bl-mt798x U-Boot)",
+      "enabled": true,
+      "release": "24.10.4",
+      "target": "mediatek",
+      "subtarget": "filogic",
+      "profile": "cmcc_a10-stock",
+      "tier": "16mb",
+      "flash_mb": 128,
+      "max_size_bytes": 65536000,
+      "extra_packages": [],
+      "notes": "Exact match for client's bl-mt798x-dhcpd U-Boot (nmbm0, ubi at 0x580000). Upload *-squashfs-factory.bin in U-Boot Web Recovery Firmware update."
+    },
+    {
       "id": "zk-3020-cmcc-a10-ubootmod",
       "name": "ZK-3020 / CMCC A10 (OpenWrt U-Boot layout)",
       "enabled": true,
