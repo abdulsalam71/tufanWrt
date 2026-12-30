@@ -3,9 +3,10 @@
   "devices": [
     {
       "id": "zk-3020-cmcc-a10-stock",
-      "name": "ZK-3020 / CMCC A10 (NMBM / bl-mt798x U-Boot)",
+      "name": "ZK-3020 / CMCC A10 (ImmortalWrt 25.12.2 NMBM)",
       "enabled": true,
-      "release": "24.10.4",
+      "distro": "immortalwrt",
+      "release": "25.12.2",
       "target": "mediatek",
       "subtarget": "filogic",
       "profile": "cmcc_a10-stock",
@@ -13,13 +14,14 @@
       "flash_mb": 128,
       "max_size_bytes": 65536000,
       "extra_packages": [],
-      "notes": "Exact match for client's bl-mt798x-dhcpd U-Boot (nmbm0, ubi at 0x580000). Upload *-squashfs-factory.bin in U-Boot Web Recovery Firmware update."
+      "notes": "Matches client's 2026 ZK-3020 hardware (Kernel 6.12.103) + bl-mt798x-dhcpd U-Boot (nmbm0, ubi at 0x580000). Upload *-squashfs-factory.bin in U-Boot Web Recovery."
     },
     {
       "id": "zk-3020-cmcc-a10-ubootmod",
-      "name": "ZK-3020 / CMCC A10 (OpenWrt U-Boot layout)",
+      "name": "ZK-3020 / CMCC A10 (ImmortalWrt 25.12.2 ubootmod)",
       "enabled": true,
-      "release": "24.10.4",
+      "distro": "immortalwrt",
+      "release": "25.12.2",
       "target": "mediatek",
       "subtarget": "filogic",
       "profile": "cmcc_a10-ubootmod",
@@ -27,7 +29,7 @@
       "flash_mb": 128,
       "max_size_bytes": 52428800,
       "extra_packages": [],
-      "notes": "Verified from client live system screen (CMCC A10 OpenWrt U-Boot layout, MT7981B AX3000, 128MB SPI-NAND). Flash *-squashfs-sysupgrade.itb via LuCI with Keep Settings UNCHECKED."
+      "notes": "Matches client's original ImmortalWrt 25.12.2 CMCC A10 (OpenWrt U-Boot layout) with Kernel 6.12.103. Flash *-squashfs-sysupgrade.itb."
     },
     {
       "id": "comfast-cf-ew71-v2",

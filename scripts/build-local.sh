@@ -16,6 +16,7 @@ DEV_JSON="$(jq -ce --arg id "$DEVICE_ID" '.devices[] | select(.id == $id)' "$DEV
 }
 
 DEV_NAME="$(echo "$DEV_JSON" | jq -r '.name')"
+DISTRO="$(echo "$DEV_JSON" | jq -r '.distro // "openwrt"')"
 RELEASE="$(echo "$DEV_JSON" | jq -r '.release // empty')"
 [ -n "$RELEASE" ] || RELEASE="$(jq -r '.default_release' "$DEVICES_FILE")"
 TARGET="$(echo "$DEV_JSON" | jq -r '.target')"
@@ -37,7 +38,7 @@ fi
 
 echo "============================================================"
 echo " Building $SYS_NAME v$SYS_VER for $DEV_NAME ($DEVICE_ID)"
-echo " OpenWrt $RELEASE | $TARGET/$SUBTARGET | Profile: $PROFILE | Tier: $TIER"
+echo " Base: $DISTRO $RELEASE | $TARGET/$SUBTARGET | Profile: $PROFILE | Tier: $TIER"
 echo "============================================================"
 
 # 1. Assemble package list from base + tier + device extras
@@ -51,17 +52,25 @@ PACKAGES="$(read_pkg_file "profiles/tiers/base.txt") $(read_pkg_file "profiles/t
 PACKAGES="$(echo "$PACKAGES" | xargs)"
 echo "Packages: $PACKAGES"
 
-# 2. Download & cache OpenWrt Image Builder (.tar.zst for 24.10+, .tar.xz for 23.05)
+# 2. Download & cache Image Builder (OpenWrt or ImmortalWrt; .tar.zst for 24.10+, .tar.xz for 23.05)
 CACHE_DIR="$REPO_ROOT/.cache/imagebuilder"
 mkdir -p "$CACHE_DIR"
 
-IB_NAME="openwrt-imagebuilder-${RELEASE}-${TARGET}-${SUBTARGET}.Linux-x86_64"
+if [ "$DISTRO" = "immortalwrt" ]; then
+	IB_BASE_URL="https://downloads.immortalwrt.org/releases"
+	IB_PREFIX="immortalwrt-imagebuilder"
+else
+	IB_BASE_URL="https://downloads.openwrt.org/releases"
+	IB_PREFIX="openwrt-imagebuilder"
+fi
+
+IB_NAME="${IB_PREFIX}-${RELEASE}-${TARGET}-${SUBTARGET}.Linux-x86_64"
 case "$RELEASE" in
 	23.*|22.*|21.*) IB_EXT="tar.xz" ;;
 	*) IB_EXT="tar.zst" ;;
 esac
 IB_TAR="${CACHE_DIR}/${IB_NAME}.${IB_EXT}"
-IB_URL="https://downloads.openwrt.org/releases/${RELEASE}/targets/${TARGET}/${SUBTARGET}/${IB_NAME}.${IB_EXT}"
+IB_URL="${IB_BASE_URL}/${RELEASE}/targets/${TARGET}/${SUBTARGET}/${IB_NAME}.${IB_EXT}"
 
 if [ ! -f "$IB_TAR" ]; then
 	echo "Downloading OpenWrt Image Builder: $IB_URL"

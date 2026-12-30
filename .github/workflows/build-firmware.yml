@@ -91,9 +91,9 @@ jobs:
           REQ_DEVICE: ${{ github.event.inputs.device_id || 'all' }}
         run: |
           if [ "$REQ_DEVICE" = "all" ]; then
-            MATRIX="$(jq -c '{include: [.devices[] | select(.enabled == true) | {id, name, release, target, subtarget, tier}]}' profiles/devices.json)"
+            MATRIX="$(jq -c '{include: [.devices[] | select(.enabled == true) | {id, name, distro: (.distro // "openwrt"), release, target, subtarget, tier}]}' profiles/devices.json)"
           else
-            MATRIX="$(jq -c --arg id "$REQ_DEVICE" '{include: [.devices[] | select(.id == $id) | {id, name, release, target, subtarget, tier}]}' profiles/devices.json)"
+            MATRIX="$(jq -c --arg id "$REQ_DEVICE" '{include: [.devices[] | select(.id == $id) | {id, name, distro: (.distro // "openwrt"), release, target, subtarget, tier}]}' profiles/devices.json)"
           fi
 
           COUNT="$(echo "$MATRIX" | jq '.include | length')"
@@ -124,11 +124,11 @@ jobs:
             build-essential curl file gawk gettext jq \
             libncurses-dev libssl-dev python3 rsync unzip zlib1g-dev zstd
 
-      - name: Cache OpenWrt Image Builder archive
+      - name: Cache Image Builder archive
         uses: actions/cache@v4
         with:
           path: .cache/imagebuilder
-          key: openwrt-ib-${{ matrix.release }}-${{ matrix.target }}-${{ matrix.subtarget }}
+          key: ib-${{ matrix.distro }}-${{ matrix.release }}-${{ matrix.target }}-${{ matrix.subtarget }}
 
       - name: Build TuwfanWrt firmware image
         env:
